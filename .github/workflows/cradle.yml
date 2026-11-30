@@ -27,7 +27,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 'latest'
+          node-version: 26
 
       - name: Restore cached worlds
         uses: actions/cache/restore@v4
