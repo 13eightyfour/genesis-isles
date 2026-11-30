@@ -93,5 +93,8 @@ export class CradleNet {
   watchable() {
     return Object.entries(this.worlds).filter(([, w]) => w && w.civName && w.lastTick).map(([i, w]) => ({ i: +i, w }));
   }
-  othersCount(own) { return this.watchable().filter(({ i, w }) => i !== own && !w.extinct).length; }
+  // every claimed world is a people, even before the server's first turn for it
+  othersCount(own) {
+    return Object.entries(this.worlds).filter(([i, w]) => w && w.claim && +i !== own && !w.extinct).length;
+  }
 }

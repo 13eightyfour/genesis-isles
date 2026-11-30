@@ -40,8 +40,9 @@ async function accessToken() {
 }
 
 let TOKEN = null;
-async function db(method, p, body) {
-  const url = `${DB}/cradle/${p}.json${TOKEN ? `?access_token=${TOKEN}` : ''}`;
+async function db(method, p, body, query = '') {
+  const q = [query, TOKEN ? `access_token=${TOKEN}` : ''].filter(Boolean).join('&');
+  const url = `${DB}/cradle/${p}.json${q ? `?${q}` : ''}`;
   const r = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!r.ok) throw new Error(`${method} ${p}: ${r.status} ${await r.text()}`);
   return r.json();
@@ -79,10 +80,11 @@ async function main() {
     console.log(`world ${rel} released`);
   }
   const stamps = (await db('GET', 'stamp')) || {};
+  const present = (await db('GET', 'state', undefined, 'shallow=true')) || {};
   const sims = {};
   for (let i = 0; i < CRADLE_WORLDS; i++) {
     const st = stamps[i];
-    if (!st) continue;
+    if (!st && !present[i]) continue; // a founded world without a stamp (interrupted upload) is still loaded
     const cached = readCache(i);
     let str = sameStamp(cached?.stamp, st) ? cached.state : null;
     if (!str) str = await db('GET', `state/${i}`);
