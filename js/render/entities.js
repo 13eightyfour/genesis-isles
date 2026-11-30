@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { MAX_AGENTS, ADULT_AGE } from '../sim/constants.js';
 import { toon, outlineMaterial, colored, merge, M, G } from './toon.js';
 import { topY, WATER_Y } from './terrain.js';
+import { archFor } from './architecture.js';
 
 export const ROLE_COLORS = {
   forager: 0x6bbf59, hunter: 0x9c6b3c, fisher: 0x3aa6b9, farmer: 0xd9b44a, laborer: 0xe08a3c, builder: 0xd0563b,
@@ -136,13 +137,37 @@ export class Entities {
       basket: gear([colored(G.cyl(0.06, 0.045, 0.06, 10), 0xc08a4a, M(0, -0.05, 0.02)), colored(G.torus(0.05, 0.008, 4, 10), 0x9b6a3c, M(0, -0.01, 0.02)), colored(G.sphere(0.02, 6, 4), 0xd94f4f, M(0.02, -0.02, 0.03)), colored(G.sphere(0.02, 6, 4), 0x7b5cd6, M(-0.015, -0.02, 0.01))]),
       spear: gear([colored(G.cyl(0.008, 0.008, 0.4, 5), 0x8a5a33, M(0, 0.05, 0.03)), colored(G.cone(0.02, 0.06, 5), 0xc9c9d6, M(0, 0.28, 0.03))]),
       rod: gear([colored(G.cyl(0.006, 0.008, 0.4, 5), 0x8a5a33, M(0, 0.1, 0.12, 0.9)), colored(G.cyl(0.002, 0.002, 0.25, 3), 0xf5f5f0, M(0, 0.12, 0.33))]),
-      hammer: gear([colored(G.cyl(0.008, 0.008, 0.16, 5), 0x8a5a33, M(0, 0.04, 0.03)), colored(G.box(0.07, 0.035, 0.035), 0x8a8f99, M(0, 0.12, 0.03))]),
+      hoe: gear([colored(G.cyl(0.007, 0.007, 0.3, 5), 0x8a5a33, M(0, 0.06, 0.03)), colored(G.box(0.06, 0.012, 0.05), 0x8a8f99, M(0, 0.2, 0.06))]),
+      seeds: gear([colored(G.sphere(0.04, 8, 6), 0xd9c08a, M(0, -0.04, 0.03, 0, 0, 0, 1, 1.1, 0.9)), colored(G.cyl(0.015, 0.025, 0.02, 6), 0xb59a66, M(0, 0.0, 0.03))]),
+      can: gear([colored(G.cyl(0.035, 0.04, 0.06, 10), 0x5fa8d9, M(0, -0.05, 0.04)), colored(G.cyl(0.006, 0.01, 0.08, 5), 0x5fa8d9, M(0, -0.04, 0.1, 1.0)), colored(G.torus(0.025, 0.006, 4, 8), 0x4a8fbf, M(0, -0.01, 0.0))]),
+      sickle: gear([colored(G.cyl(0.007, 0.007, 0.09, 5), 0x8a5a33, M(0, 0.0, 0.03)), colored(G.torus(0.04, 0.007, 4, 10, Math.PI), 0xc9c9d6, M(0.02, 0.06, 0.03))]),
+      slate: gear([colored(G.box(0.08, 0.1, 0.01), 0x2d2440, M(0, -0.03, 0.05, -0.5)), colored(G.box(0.07, 0.085, 0.012), 0x7ff0ff, M(0, -0.03, 0.052, -0.5))]),
+    };
+    // tools change with what a people knows about materials: stone → metal → powered
+    for (const [tier, head, handle] of [['s', 0x9a948c, 0x8a5a33], ['m', 0xc9ced8, 0x6e4526], ['p', 0x6ff0ff, 0x444b55]]) {
+      this.items['hammer_' + tier] = gear([colored(G.cyl(0.008, 0.008, 0.16, 5), handle, M(0, 0.04, 0.03)), colored(G.box(0.07, 0.035, 0.035), head, M(0, 0.12, 0.03))]);
+      this.items['axe_' + tier] = gear([colored(G.cyl(0.008, 0.008, 0.2, 5), handle, M(0, 0.05, 0.03)), colored(G.box(0.012, 0.06, 0.06), head, M(0, 0.13, 0.06))]);
+      this.items['pick_' + tier] = gear([colored(G.cyl(0.008, 0.008, 0.2, 5), handle, M(0, 0.05, 0.03)), colored(G.cone(0.014, 0.12, 5), head, M(0, 0.14, 0.08, Math.PI / 2)), colored(G.cone(0.014, 0.08, 5), head, M(0, 0.14, -0.01, -Math.PI / 2))]);
+    }
+    // farm machines, one family per people (tinted by their palette)
+    this.machines = {
+      wheels: gear([colored(G.box(0.2, 0.09, 0.3), 0xffffff, M(0, 0.1, 0)), colored(G.box(0.12, 0.07, 0.1), 0xffffff, M(0, 0.18, -0.06)), colored(G.cyl(0.012, 0.012, 0.1, 5), 0x555555, M(0.06, 0.2, 0.1)),
+        ...[[0.11, 0.1, 0.06], [-0.11, 0.1, 0.06], [0.11, -0.1, 0.045], [-0.11, -0.1, 0.045]].map(([x, z, r]) => colored(G.cyl(r, r, 0.04, 10), 0x2d2a33, M(x, r, z, 0, 0, Math.PI / 2)))]),
+      walker: gear([colored(G.sphere(0.13, 10, 8), 0xffffff, M(0, 0.2, 0, 0, 0, 0, 1, 0.6, 1.2)), colored(G.sphere(0.04, 6, 4), 0x7ff0ff, M(0, 0.22, 0.15)),
+        ...[[0.09, 0.1], [-0.09, 0.1], [0.09, -0.1], [-0.09, -0.1]].map(([x, z]) => colored(G.cyl(0.012, 0.018, 0.16, 5), 0x555a66, M(x * 1.2, 0.08, z * 1.2, z > 0 ? 0.3 : -0.3, 0, x > 0 ? -0.25 : 0.25)))]),
+      hover: gear([colored(G.cyl(0.16, 0.12, 0.06, 14), 0xffffff, M(0, 0.16, 0)), colored(G.sphere(0.07, 10, 6), 0xbfefff, M(0, 0.2, -0.02, 0, 0, 0, 1, 0.6, 1)), colored(G.torus(0.14, 0.012, 4, 16), 0x7ff0ff, M(0, 0.12, 0, Math.PI / 2))]),
+      drone: gear([colored(G.box(0.1, 0.04, 0.1), 0xffffff, M(0, 0, 0)), ...[[0.08, 0.08], [-0.08, 0.08], [0.08, -0.08], [-0.08, -0.08]].map(([x, z]) => colored(G.cyl(0.045, 0.045, 0.006, 10), 0xbfefff, M(x, 0.03, z))), colored(G.cyl(0.004, 0.004, 0.06, 4), 0x555555, M(0, -0.04, 0))]),
+    };
+    for (const m of Object.values(this.machines)) m.castShadow = true;
+    this.drop = mk(new THREE.SphereGeometry(1, 6, 4), new THREE.MeshBasicMaterial({ color: 0x8fd3ff }), cap * 3);
+    this._items_done = {
       book: gear([colored(G.box(0.07, 0.09, 0.025), 0x8e3f5a, M(0, -0.03, 0.04)), colored(G.box(0.062, 0.082, 0.026), 0xf5efe0, M(0.006, -0.03, 0.04))]),
       wrench: gear([colored(G.box(0.014, 0.12, 0.01), 0x9aa5b1, M(0, 0.03, 0.03)), colored(G.torus(0.02, 0.007, 4, 8), 0x9aa5b1, M(0, 0.1, 0.03))]),
       staff: gear([colored(G.cyl(0.008, 0.01, 0.42, 5), 0x6e4526, M(0, 0.1, 0.03)), colored(G.sphere(0.03, 8, 6), 0x9ff7ff, M(0, 0.33, 0.03))]),
       lantern: gear([colored(G.cyl(0.003, 0.003, 0.05, 3), 0x444444, M(0, -0.03, 0.04)), colored(G.cyl(0.025, 0.025, 0.05, 6), 0xffd77a, M(0, -0.08, 0.04)), colored(G.cone(0.03, 0.02, 6), 0x444444, M(0, -0.045, 0.04))]),
       cane: gear([colored(G.cyl(0.007, 0.007, 0.2, 5), 0x9b6a3c, M(0, -0.08, 0.04)), colored(G.torus(0.02, 0.007, 4, 8, Math.PI), 0x9b6a3c, M(0.02, 0.02, 0.04))]),
     };
+    Object.assign(this.items, this._items_done);
     this.bubble = mk(unit(), new THREE.MeshToonMaterial({ color: 0xbfefff, transparent: true, opacity: 0.35, depthWrite: false }));
     this.badge = mk(new THREE.OctahedronGeometry(0.06, 0), toon(0xffffff, { emissive: 0x333333 }));
     this.carry = mk(G.box(0.12, 0.12, 0.12), tm);
@@ -191,12 +216,45 @@ export class Entities {
   update(dt, time, selectedId, alpha = 1, camera = null, detail = true) {
     const sim = this.sim, agents = sim.agents, S = this.S;
     for (const m of this.parts) m._n = 0;
+    // a people's technology shapes its tools and fields
+    const lvT = sim.lv('tools'), lvG = sim.lv('growing');
+    const toolTier = lvT >= 5 ? 'p' : lvT >= 3 ? 'm' : 's';
+    const mech = lvG >= 5 ? (lvT >= 6 ? 'drone' : 'ride') : null;
+    const dnaCache = new Map();
+    const dnaOf = (sid) => { let d = dnaCache.get(sid); if (!d) { d = archFor(sim, sim.settlementById.get(sid)); dnaCache.set(sid, d); } return d; };
     if (camera) { this.projM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.projM); }
     this.index.length = 0;
     let ringShown = false;
     for (const a of agents) {
-      const ax = a._px === undefined ? a.x : a._px + (a.x - a._px) * alpha;
-      const ay = a._py === undefined ? a.y : a._py + (a.y - a._py) * alpha;
+      let ax = a._px === undefined ? a.x : a._px + (a.x - a._px) * alpha;
+      let ay = a._py === undefined ? a.y : a._py + (a.y - a._py) * alpha;
+      let heading = a.dir;
+      // what job are they doing, with which tool, in their people's way?
+      const act0 = a.action;
+      const working0 = act0 && act0.phase === 'work' && act0.type !== 'sleep';
+      let tool = null, anim = null, ride = null, rideCol = null, droneAt = null;
+      if (working0 && !a.visitor && a.age >= ADULT_AGE) {
+        const t0 = act0.type, tl = toolTier;
+        if (t0 === 'gather') { tool = act0.kind === 'wood' ? 'axe_' + tl : act0.kind === 'stone' || act0.kind === 'ore' ? 'pick_' + tl : 'basket'; anim = tool === 'basket' ? 'pick' : 'chop'; }
+        else if (t0 === 'build' || t0 === 'craft') { tool = 'hammer_' + tl; anim = 'chop'; }
+        else if (t0 === 'fish') { tool = 'rod'; anim = 'hold'; }
+        else if (t0 === 'hunt') tool = 'spear';
+        else if (t0 === 'research') { tool = sim.era >= 9 ? 'slate' : 'book'; anim = 'hold'; }
+        else if (t0 === 'farm') {
+          const farm = sim.buildingById.get(act0.bid);
+          const g = farm ? farm.growth || 0 : 0;
+          if (farm && mech) {
+            const dna = dnaOf(a.settlementId);
+            const tt = time * 0.16 + a.id * 0.37, row = Math.floor(tt) % 4, fr = tt % 1, dx = row % 2 ? -1 : 1;
+            const lx = (fr - 0.5) * 0.7 * dx, lz = -0.33 + row * 0.22;
+            if (mech === 'ride') { ax = farm.x + 0.5 + lx; ay = farm.y + 0.5 + lz; heading = dx > 0 ? Math.PI / 2 : -Math.PI / 2; ride = dna.machine; rideCol = dna.colors.red; }
+            else { droneAt = [farm.x + 0.5 + lx, farm.y + 0.5 + lz, dx]; rideCol = dna.colors.red; tool = 'slate'; anim = 'hold'; }
+          } else if (g < 0.22) { tool = 'hoe'; anim = 'chop'; }
+          else if (g < 0.42) { tool = 'seeds'; anim = 'sweep'; }
+          else if (g < 0.97) { tool = 'can'; anim = 'water'; }
+          else { tool = 'sickle'; anim = 'swing'; }
+        }
+      }
       a._rx = ax; a._ry = ay;
       const onWater = sim.world.h[sim.world.tileOf(ax, ay)] < 3;
       const gy = this.groundY(ax, ay);
@@ -215,7 +273,7 @@ export class Entities {
       const asleep = act && act.type === 'sleep' && act.phase === 'work';
       const working = act && act.phase === 'work' && !asleep;
       const at = act ? act.type : '';
-      const moving = a.moving && !onWater;
+      const moving = a.moving && !onWater && !ride;
       const ph = time * 9 + a.id * 1.37;
       const legs = p.legs;
       const legH = legs === 2 ? 0.1 : legs === 4 ? 0.075 : 0;
@@ -231,7 +289,19 @@ export class Entities {
       else if (at === 'chat' && working) bob = Math.max(0, Math.sin(time * 5 + a.id)) * 0.02;
       const boatLift = onWater ? 0.1 + Math.sin(time * 2 + a.id) * 0.02 : 0;
       _v.set(ax - S / 2, sy + bob + boatLift, ay - S / 2);
-      _q.setFromAxisAngle(UP, a.dir);
+      if (ride) {
+        // the machine first, then the farmer sitting on it
+        const hov = ride === 'hover' ? 0.06 + Math.sin(time * 3 + a.id) * 0.02 : 0;
+        const wob = ride === 'walker' ? Math.abs(Math.sin(time * 8 + a.id)) * 0.03 : 0;
+        L(_l, ax - S / 2, gy + hov + wob, ay - S / 2, 0, heading, 0, 1.7, 1.25, 1.7);
+        this.put(this.machines[ride], _l, _c1.identity(), _c.copy(new THREE.Color(rideCol)).multiplyScalar(0.85));
+        _v.set(ax - S / 2, gy + hov + wob + (ride === 'wheels' ? 0.12 : ride === 'walker' ? 0.2 : 0.15), ay - S / 2);
+      }
+      if (droneAt) {
+        L(_l, droneAt[0] - S / 2, gy + 0.45 + Math.sin(time * 4 + a.id) * 0.04, droneAt[1] - S / 2, 0, droneAt[2] > 0 ? Math.PI / 2 : -Math.PI / 2, Math.sin(time * 2) * 0.1, 1.2, 1.2, 1.2);
+        this.put(this.machines.drone, _l, _c1.identity(), _c.setHex(rideCol));
+      }
+      _q.setFromAxisAngle(UP, heading);
       _s.set(scale, scale, scale);
       _b.compose(_v, _q, _s);
       if (asleep) { _l.makeRotationAxis(ZAX, Math.PI / 2); _l.setPosition(0.2, 0.12, 0); _b.multiply(_l); }
@@ -276,7 +346,15 @@ export class Entities {
       for (const side of [1, -1]) {
         let rx = moving ? Math.sin(ph + (side > 0 ? Math.PI : 0)) * 0.6 : Math.sin(time * 1.5 + a.id + side) * 0.05;
         let rz = side * 0.35;
-        if (working && side > 0 && (at === 'build' || at === 'craft' || at === 'gather')) rx = -1.6 + Math.sin(time * 9 + a.id) * 0.7;
+        if (working && side > 0) {
+          if (anim === 'chop') rx = -1.6 + Math.sin(time * 9 + a.id) * 0.7;
+          else if (anim === 'sweep') { rx = -0.9; rz = 0.35 + Math.sin(time * 5 + a.id) * 0.6; }
+          else if (anim === 'water') { rx = -1.05; rz = 0.25 + Math.sin(time * 1.5 + a.id) * 0.08; }
+          else if (anim === 'swing') { rx = -0.8 + Math.sin(time * 7 + a.id) * 0.5; rz = 0.35 + Math.sin(time * 7 + a.id) * 0.6; }
+          else if (anim === 'hold') rx = -0.9;
+        }
+        if (working && side < 0 && anim === 'pick') rx = -0.6 + Math.sin(time * 4 + a.id) * 0.3;
+        if (ride) { rx = -0.7; rz = side * 0.25; }
         if (working && at === 'preach' && side > 0) { rx = -2.6; rz = 0.2; }
         if (working && at === 'chat') rx = -0.5 + Math.sin(time * 6 + a.id + side) * 0.35;
         if (at === 'play') rz = side * (1.2 + Math.sin(time * 8 + a.id) * 0.4);
@@ -286,8 +364,14 @@ export class Entities {
         this.put(this.arm, _c2, L(_l, 0, 0, 0, 0, 0, 0, 0.032 * p.arm, 0.058 * p.arm, 0.032 * p.arm), body);
         if (side > 0 && detail) {
           // tool in the right hand
-          const item = a.visitor ? null : child ? null : a.leads ? 'staff' : (ROLE_GEAR[a.role] || [])[1] || (old > 0.5 ? 'cane' : null);
+          let item = tool || (a.visitor ? null : child ? null : a.leads ? 'staff' : (ROLE_GEAR[a.role] || [])[1] || (old > 0.5 ? 'cane' : null));
+          if (item === 'hammer') item = 'hammer_' + toolTier;
+          if (ride) item = null;
           if (item && !asleep && this.items[item]) this.put(this.items[item], _c2, L(_l, 0, -0.11 * p.arm, 0, 0, 0, 0, 1, 1, 1));
+          if (anim === 'water') for (let k = 0; k < 3; k++) {
+            const ph2 = (time * 1.8 + k / 3 + a.id * 0.1) % 1;
+            this.put(this.drop, _c2, L(_l, 0, -0.15 * p.arm - ph2 * 0.12, 0.17 + ph2 * 0.02, 0, 0, 0, 0.012 * (1 - ph2 * 0.5)));
+          }
         }
       }
 

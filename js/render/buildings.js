@@ -4,11 +4,10 @@
 import * as THREE from 'three';
 import { toon, outlineMaterial, colored, merge, mergeGroups, M, G, glowTexture } from './toon.js';
 import { topY } from './terrain.js';
+import { BASE_COLORS, archFor, ageAt, civicColors, homeParts, farmParts, cropParts } from './architecture.js';
 
-const C = {
-  wood: 0x9b6a3c, dark: 0x6e4526, thatch: 0xe0b75a, stone: 0xc4bdb0, dstone: 0x8f877c, red: 0xd2553f, blue: 0x4f7bc4, cream: 0xf3e6c8,
-  white: 0xf5f5f0, metal: 0x9aa5b1, glass: 0x8fd3f0, glow: 0xffd77a, brick: 0xb55a3c, soil: 0x8a5a33, green: 0x5cb85c, gold: 0xf2c94c, slate: 0x55606e,
-};
+// colours of the building currently being designed (each people has its own palette)
+let C = BASE_COLORS;
 
 // triangular roof: half-width w, height h, ridge length len, base centred at (x, y, z)
 function prism(w, h, len, color, x, y, z, ry = 0) {
@@ -18,7 +17,8 @@ function prism(w, h, len, color, x, y, z, ry = 0) {
   return colored(new THREE.CylinderGeometry(r, r, len, 3, 1), color, m);
 }
 
-function windows(list, w, h, d, rows, cols, y0, color = C.glow) {
+function windows(list, w, h, d, rows, cols, y0, color) {
+  color = color ?? C.glow;
   const out = [];
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x = -w / 2 + (c + 0.5) * (w / cols), y = y0 + r * h;
@@ -28,8 +28,21 @@ function windows(list, w, h, d, rows, cols, y0, color = C.glow) {
   list.push(...out);
 }
 
-function design(type, style) {
+function design(type, style, dna, tier) {
   const b = [], g = [];
+  C = dna ? civicColors(dna, tier) : BASE_COLORS;
+  if (type === 'farm' && dna) {
+    const f = farmParts(style, dna);
+    b.push(...f.b); g.push(...f.g);
+    if (!g.length) g.push(colored(G.box(0.001, 0.001, 0.001), 0x000000, M(0, -2, 0)));
+    return mergeGroups([merge(b), merge(g)]);
+  }
+  if (type === 'home' && dna) {
+    const h = homeParts(style, dna);
+    b.push(...h.b); g.push(...h.g);
+    if (!g.length) g.push(colored(G.box(0.001, 0.001, 0.001), 0x000000, M(0, -2, 0)));
+    return mergeGroups([merge(b), merge(g)]);
+  }
   switch (type) {
     case 'campfire':
       for (let k = 0; k < 7; k++) b.push(colored(G.dodeca(0.06), C.dstone, M(Math.cos(k * 0.9) * 0.22, 0.04, Math.sin(k * 0.9) * 0.22)));
@@ -162,6 +175,8 @@ const SIZE = {
 };
 export function buildingSize(type) { return SIZE[type] || [1.3, 1.5]; }
 
+const NO_FLAG = new Set(['farm', 'pen', 'dock', 'campfire', 'launchpad', 'spaceport']);
+
 export function rocketParts(x, y, z, s = 1) {
   return [
     colored(G.cyl(0.07 * s, 0.07 * s, 0.6 * s, 10), C.white, M(x, y + 0.3 * s, z)),
@@ -187,19 +202,47 @@ export class Buildings {
     this.flameGeo = merge([colored(G.cone(0.12, 0.32, 7), 0xff7a2a, M(0, 0.16, 0)), colored(G.cone(0.07, 0.22, 7), 0xffe066, M(0, 0.12, 0))]);
     this.flameMat = new THREE.MeshBasicMaterial({ vertexColors: true });
     this.glowTex = glowTexture();
-    this.cropMatBase = toon(0x6ccf4a);
-    this.cropGeo = merge([0, 1, 2, 3].map((k) => colored(G.box(0.8, 0.12, 0.1), 0xffffff, M(0, 0.1, -0.33 + k * 0.22))));
+    this.cropMat = toon(0xffffff, { vertexColors: true });
+    this.cropGlowMat = toon(0xffffff, { vertexColors: true, emissive: 0x2a5a3a });
+    this.flagMatBase = toon(0xffffff, { side: THREE.DoubleSide });
+    this.poleGeo = G.cyl(0.006, 0.006, 0.24, 4).translate(0, 0.12, 0);
+    this.poleMat = toon(0x6e4526);
+    this.clothGeo = G.box(0.11, 0.07, 0.006);
   }
 
-  geo(type, style) {
-    const k = type + ':' + style;
-    if (!this.cache.has(k)) this.cache.set(k, design(type, style));
+  geo(type, style, dna, tier) {
+    const k = `${type}:${style}:${dna ? dna.key : '-'}:${type === 'home' ? '' : tier}`;
+    if (!this.cache.has(k)) {
+      const geo = design(type, style, dna, tier);
+      geo.computeBoundingBox();
+      this.cache.set(k, geo);
+    }
     return this.cache.get(k);
+  }
+
+  styleOf(b) { return b.type === 'farm' ? Math.min(6, this.sim.lv('growing')) : b.style; }
+
+  crops(dna) {
+    const k = 'crop:' + dna.key;
+    if (!this.cache.has(k)) {
+      const c = cropParts(dna);
+      const safe = (arr) => merge(arr.length ? arr : [colored(G.box(0.001, 0.001, 0.001), 0x000000, M(0, -2, 0))]);
+      this.cache.set(k, { leaves: safe(c.leaves), fruit: safe(c.fruit) });
+    }
+    return this.cache.get(k);
+  }
+
+  dnaOf(b) {
+    const s = this.sim.settlementById.get(b.settlementId);
+    return archFor(this.sim, s);
   }
 
   create(b) {
     const grp = new THREE.Group();
-    const geo = this.geo(b.type, b.style);
+    const dna = this.dnaOf(b);
+    const tier = ageAt(this.sim, b.created ?? 0);
+    const style = this.styleOf(b);
+    const geo = this.geo(b.type, style, dna, tier);
     const mesh = new THREE.Mesh(geo, [this.bodyMat, this.glowMat]);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -217,7 +260,20 @@ export class Buildings {
     grp.position.set(b.x - this.S / 2 + 0.5, topY(w.h[w.idx(b.x, b.y)]), b.y - this.S / 2 + 0.5);
     if (b.type === 'dock') grp.rotation.y = b.rot || 0;
     else grp.rotation.y = ((b.x * 7 + b.y * 13) % 4) * Math.PI / 2 * (b.type === 'home' || b.type === 'granary' || b.type === 'shrine' ? 1 : 0);
-    const rec = { grp, inner, mesh, out, style: b.style, built: b.built, type: b.type };
+    const rec = { grp, inner, mesh, out, style, built: b.built, type: b.type, dnaKey: dna.key };
+    if (!NO_FLAG.has(b.type)) {
+      const bb = geo.boundingBox;
+      rec.flagMat = this.flagMatBase.clone();
+      rec.flag = new THREE.Group();
+      const pole = new THREE.Mesh(this.poleGeo, this.poleMat);
+      const cloth = new THREE.Mesh(this.clothGeo, rec.flagMat);
+      cloth.position.set(0.055, 0.16, 0);
+      rec.flag.add(pole, cloth);
+      rec.flag.position.set(Math.max(0.1, bb.max.x * 0.55), bb.max.y - 0.04, Math.min(0.1, bb.max.z * 0.3));
+      rec.flag.visible = false;
+      rec.cloth = cloth;
+      inner.add(rec.flag);
+    }
     if (b.type === 'campfire') {
       rec.flame = new THREE.Mesh(this.flameGeo, this.flameMat);
       rec.flame.position.y = 0.04;
@@ -228,10 +284,12 @@ export class Buildings {
       inner.add(rec.glow);
     }
     if (b.type === 'farm') {
-      rec.cropMat = this.cropMatBase.clone();
-      rec.crops = new THREE.Mesh(this.cropGeo, rec.cropMat);
-      rec.crops.castShadow = true;
-      inner.add(rec.crops);
+      const c = this.crops(dna);
+      rec.leaves = new THREE.Mesh(c.leaves, this.cropMat);
+      rec.fruit = new THREE.Mesh(c.fruit, style >= 6 ? this.cropGlowMat : this.cropMat);
+      rec.leaves.castShadow = rec.fruit.castShadow = true;
+      rec.leaves.position.y = rec.fruit.position.y = 0.05;
+      inner.add(rec.leaves, rec.fruit);
     }
     this.group.add(grp);
     this.meshes.set(b.id, rec);
@@ -241,10 +299,17 @@ export class Buildings {
   update(dt, time, night) {
     const sim = this.sim;
     const seen = new Set();
+    const frameDna = new Map();
     for (const b of sim.buildings) {
       seen.add(b.id);
       let rec = this.meshes.get(b.id);
-      if (!rec || rec.style !== b.style) { if (rec) this.remove(b.id); rec = this.create(b); }
+      if (!rec || rec.style !== this.styleOf(b) || (frameDna.get(b.settlementId) ?? (frameDna.set(b.settlementId, this.dnaOf(b).key), frameDna.get(b.settlementId))) !== rec.dnaKey) { if (rec) this.remove(b.id); rec = this.create(b); }
+      if (rec.flag) {
+        const s = sim.settlementById.get(b.settlementId);
+        const f = s && s.factionId && b.built ? sim.factions.get(s.factionId) : null;
+        rec.flag.visible = !!f;
+        if (f) { if (rec.flagColor !== f.color) { rec.flagMat.color.set(f.color); rec.flagColor = f.color; } rec.cloth.rotation.y = Math.sin(time * 3 + b.id) * 0.35; }
+      }
       if (!b.built) {
         rec.mesh.material = [this.siteMat, this.siteMat];
         rec.out.visible = false;
@@ -266,12 +331,16 @@ export class Buildings {
         rec.glow.material.opacity = (0.25 + night * 0.65) * (0.9 + Math.sin(time * 11) * 0.1);
         rec.glow.visible = b.built;
       }
-      if (rec.crops) {
-        const g = b.growth || 0;
-        rec.crops.scale.set(1, 0.15 + g * 1.4, 1);
-        rec.crops.visible = b.built;
-        rec.cropMat.color.setHex(0x6ccf4a).lerp(new THREE.Color(0xe8c450), Math.max(0, g - 0.5) * 2);
-        if (sim.season === 3) rec.cropMat.color.lerp(new THREE.Color(0x9a8a6a), 0.5);
+      if (rec.leaves) {
+        // bare tilled soil → sprouts → foliage → swelling, ripening crop
+        const g = b.built ? (b.growth || 0) : 0;
+        const winter = sim.season === 3;
+        const sprout = g < 0.04 ? 0 : Math.min(1, 0.25 + g * 1.1);
+        rec.leaves.visible = sprout > 0;
+        rec.leaves.scale.set(0.6 + sprout * 0.4, sprout * (winter ? 0.6 : 1), 0.6 + sprout * 0.4);
+        const ripe = Math.max(0, Math.min(1, (g - 0.45) / 0.5));
+        rec.fruit.visible = ripe > 0.02;
+        rec.fruit.scale.set(0.3 + ripe * 0.7, 0.2 + ripe * 0.8, 0.3 + ripe * 0.7);
       }
     }
     for (const id of this.meshes.keys()) if (!seen.has(id)) this.remove(id);
@@ -283,8 +352,8 @@ export class Buildings {
     const rec = this.meshes.get(id);
     if (!rec) return;
     this.group.remove(rec.grp);
-    if (rec.cropMat) rec.cropMat.dispose();
     if (rec.glow) rec.glow.material.dispose();
+    if (rec.flagMat) rec.flagMat.dispose();
     this.meshes.delete(id);
   }
 
