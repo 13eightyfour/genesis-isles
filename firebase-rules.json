@@ -1,0 +1,20 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "cradle": {
+      ".read": true,
+      "worlds": {
+        "$w": {
+          ".write": "$w.matches(/^[0-7]$/)",
+          ".validate": "!newData.exists() || newData.hasChild('claim')"
+        }
+      },
+      "events": {
+        "$w": {
+          ".write": "$w.matches(/^[0-7]$/)"
+        }
+      }
+    }
+  }
+}

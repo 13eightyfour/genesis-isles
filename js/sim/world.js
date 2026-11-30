@@ -228,7 +228,7 @@ export class World {
     const base = -8 + lat * 36 - Math.max(0, h - 3) * 2.0;
     const seasonal = [2, 9, 0, -9][season];
     const diurnal = -5 * Math.cos(2 * Math.PI * tod);
-    return base + seasonal + diurnal;
+    return base + seasonal + diurnal + (this.tempOffset || 0);
   }
 
   reveal(cx, cy, r, sim) {

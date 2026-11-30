@@ -85,7 +85,7 @@ export class Factions {
     const active = this.active();
     if (active.length >= Math.max(1, Math.floor(pop / 22)) || active.length >= 10) return;
     for (const a of sim.agents) {
-      if (!a.isAdult || a.age < 17 || a.age > a.lifespan * 0.9 || a.leads) continue;
+      if (!a.isAdult || a.visitor || a.age < 17 || a.age > a.lifespan * 0.9 || a.leads) continue;
       if (a.genes.charisma < 0.55) continue;
       const conviction = Math.max(...AXES.map((k) => Math.abs(a.ideals[k])));
       if (conviction < 0.35) continue;
@@ -123,7 +123,7 @@ export class Factions {
     const f = this.of(speaker);
     if (!f || f.leaderId !== speaker.id) return;
     sim.forNearby(speaker.x, speaker.y, 5, (o) => {
-      if (o === speaker || o.age < ADULT_AGE) return;
+      if (o === speaker || o.age < ADULT_AGE || o.visitor) return;
       if (o.factionId === f.id) {
         o.loyalty = Math.min(1, o.loyalty + 0.04);
         for (const k of AXES) o.ideals[k] += (f.creed.ideals[k] - o.ideals[k]) * 0.015;
@@ -156,7 +156,7 @@ export class Factions {
   chat(a, b) {
     for (const [x, y] of [[a, b], [b, a]]) {
       const f = this.of(x);
-      if (!f || x.loyalty < 0.5 || y.factionId === f.id || y.leads || y.age < ADULT_AGE) continue;
+      if (!f || x.loyalty < 0.5 || y.factionId === f.id || y.leads || y.age < ADULT_AGE || y.visitor || x.visitor) continue;
       const d = dist(y.ideals, f.creed.ideals);
       const resist = y.factionId ? y.loyalty : 0;
       if (R() < 0.04 * Math.max(0, 1 - d / 1.6) - resist * 0.03) this.join(y, f, 0.25);

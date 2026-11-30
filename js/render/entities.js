@@ -124,7 +124,8 @@ export class Entities {
       set(this.hair, this.L.hair, n); set(this.eyes, this.L.eyes, n);
       // colours
       const f = a.factionId ? sim.factions.get(a.factionId) : null;
-      if (a.age < ADULT_AGE) _c.setHex(CHILD_COLOR);
+      if (a.visitor) _c.set(a.visitor.color || '#cfd8ff');
+      else if (a.age < ADULT_AGE) _c.setHex(CHILD_COLOR);
       else if (this.colorMode === 'faction') _c.set(f ? f.color : '#b9b4a8');
       else _c.setHex(ROLE_COLORS[a.role] || 0xaaaaaa);
       if (a.sick > 0) _c.lerp(new THREE.Color(0x9acd6a), 0.35);
@@ -134,17 +135,17 @@ export class Entities {
       const old = a.age > a.lifespan * 0.7 ? Math.min(1, (a.age - a.lifespan * 0.7) / (a.lifespan * 0.25)) : 0;
       this.hair.setColorAt(n, hairColor(a.look, old));
       // faction sash and leader badge
-      if (f && a.age >= ADULT_AGE) {
+      if ((f || a.visitor) && a.age >= ADULT_AGE) {
         set(this.sash, this.L.sash, ns);
-        this.sash.setColorAt(ns, _c.set(f.color));
+        this.sash.setColorAt(ns, _c.set(f ? f.color : '#ffffff'));
         ns++;
-        if (a.leads) {
+        if (a.leads || a.visitor) {
           _m.multiplyMatrices(_b, this.L.badge);
           const spin = new THREE.Matrix4().makeRotationY(time * 2);
           _m.multiply(spin);
           _m.elements[13] += Math.sin(time * 3 + a.id) * 0.03;
           this.badge.setMatrixAt(nl, _m);
-          this.badge.setColorAt(nl, _c.set(f.color));
+          this.badge.setColorAt(nl, _c.set(a.visitor ? '#7ff0ff' : f.color));
           nl++;
         }
       }

@@ -162,3 +162,8 @@ body.universe #left, body.universe #chronicle, body.universe #right { display: n
   #toolbar { flex-wrap: wrap; justify-content: center; width: 96vw; }
   #toolbar button { padding: 4px 8px; }
 }
+
+#splash { position: fixed; inset: 0; display: grid; place-items: center; z-index: 30; background: radial-gradient(#1b2a52, #070816); }
+#splash .panel { padding: 18px 26px; text-align: center; }
+#chronList .contact { color: #0f7a6c; font-weight: 600; }
+.toast.contact { background: #dbf7f0; font-weight: 600; }

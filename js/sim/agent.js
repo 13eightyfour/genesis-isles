@@ -2,7 +2,7 @@
 import { DAY, YEAR, ADULT_AGE, TODDLER_AGE, BASE_LIFESPAN, FERTILE_END, BIRTH_COOLDOWN } from './constants.js';
 import { gauss, clamp } from './rng.js';
 import { thinkThought } from './thoughts.js';
-import { decide, runAction } from './behaviors.js';
+import { decide, runAction, decideVisitor } from './behaviors.js';
 import { DOMAINS, DOMAIN_IDS, IDEAL_INTEREST } from './knowledge.js';
 
 export const GENES = ['vigor', 'strength', 'intellect', 'fertility', 'longevity', 'stature', 'coldTol', 'constitution', 'sociability', 'curiosity', 'charisma', 'empathy', 'aggression'];
@@ -211,6 +211,17 @@ export class Agent {
 
   update(sim, dt) {
     const n = this.needs;
+    if (this.visitor) {
+      if (sim.time > this.visitorLeaveAt) {
+        const others = sim.agents.some((o) => o !== this && o.visitor && o.visitor.from === this.visitor.from);
+        if (!others) sim.log(`🚀 The visitors returned to ${sim.contacts.name(this.visitor.from)}.`, 'contact');
+        return sim.killAgent(this, 'departed');
+      }
+      if (this.bubble) { this.bubble.left -= dt; if (this.bubble.left <= 0) this.bubble = null; }
+      if (!this.action) decideVisitor(this, sim);
+      if (this.action) runAction(this, sim, dt);
+      return;
+    }
     this.age += dt / YEAR;
     const asleep = this.action && this.action.type === 'sleep' && this.action.phase === 'work';
     const working = this.action && this.action.phase === 'work';

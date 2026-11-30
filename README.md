@@ -9,14 +9,25 @@ that is up to them, and you can only watch.
 - **Fully automated.** Viewers can pan, zoom, rotate and click to inspect, but
   nothing they do changes the world. There are no speed controls, seeds or
   "new game" buttons.
-- **Slow time.** One in-game day lasts one real hour. A year is four days (one
-  per season). The world keeps living while the page is closed: when you
-  return, the missed time (up to 24 days) is simulated.
+- **Slow time.** One in-game day lasts 20 real minutes, so three pass every hour. A year
+  is four days (one per season). The world keeps living while the page is closed: when you
+  return, the missed time (up to 72 days, a full real day) is simulated.
 - **Nothing pre-determined.** No real-world history is used. There is no fixed
   tech tree and there are no borrowed era names. Every world generates its own
   language, and every person, place, discovery and age is named in it.
-- **If they die out,** the chronicle records it and a new world begins by itself
-  a quarter of a day later.
+- **If they die out,** the chronicle records it and a new people awakens on the
+  same world by itself a quarter of a day later.
+- **One shared solar system, the Cradle.** Everyone who opens the link is given
+  their own world around the same sun, with its own terrain and climate. Whether
+  peoples ever discover each other is up to them:
+  - with lenses they may see lights on another world;
+  - with signals they may hear each other's voices;
+  - once they can reach neighbouring worlds, they send crews.
+
+  How a meeting goes comes from both sides' ideals and ruling factions: welcome
+  and an exchange of knowledge, wariness, hostility, or plunder. A crew landing
+  among a much younger people may be taken for gods. Colonists can also meet on
+  the system's empty planets or around distant stars.
 
 ## How the world works
 
@@ -75,6 +86,31 @@ node tools/serve.js 8080
 Then open http://localhost:8080. Three.js loads from the jsDelivr CDN, so
 there is no build step.
 
+## Linking everyone into the Cradle (Firebase)
+
+GitHub Pages only serves files, so the browsers exchange news through a free
+Firebase Realtime Database. Without one, each visitor's people still live in
+the Cradle, but alone.
+
+1. Go to https://console.firebase.google.com and click **Create a project**.
+   Name it (for example `genesis-isles`). Google Analytics isn't needed.
+2. In the project, open **Build → Realtime Database → Create Database**.
+   Pick a location and choose **Start in locked mode**.
+3. Open the **Rules** tab, replace everything with the contents of
+   `firebase-rules.json`, and click **Publish**.
+4. Copy the database URL shown on the **Data** tab. It looks like
+   `https://genesis-isles-default-rtdb.europe-west1.firebasedatabase.app`.
+5. Put that URL in `js/config.js` as `CRADLE_DB_URL`, then commit and push.
+
+The database stores only short public summaries: names, ages, knowledge levels
+and messages between worlds. There is no personal data and no login. Each world
+syncs about once a minute. A world left unopened for 30 days can be given to a
+new visitor.
+
+To try it locally without Firebase, run `node tools/mockdb.js 9099`. Then in the
+browser console run `localStorage.setItem('civsim-db', 'http://localhost:9099')`
+and reload.
+
 ## Publishing on GitHub Pages
 
 1. Create a repository and push this folder to it.
@@ -90,7 +126,7 @@ Each visitor's browser holds its own world, saved in `localStorage`.
 ## Tuning
 
 Pacing lives in `js/sim/constants.js`:
-- `DAY` — sim-seconds per day (3600 means one real hour);
+- `TIME_SCALE` — sim-seconds per real second (3 means a day lasts 20 minutes);
 - `TECH_COST_GROWTH` — how quickly discoveries get harder;
 - `BASE_LIFESPAN`, `ADULT_AGE` and related life constants;
 - `WANDERERS` — off by default; set it to `true` to let rare outsiders join in
@@ -110,7 +146,9 @@ weeks to months of real time to reach the stars. That pace is deliberate.
 ```
 index.html           page + import map
 css/style.css        parchment-style UI
-js/main.js           real-time clock, autosave, catch-up, auto-restart
+js/main.js           real-time clock, autosave, catch-up, auto-restart, Cradle sync
+js/config.js         shared database address
+js/net/              exchanges news with the other worlds (Firebase REST)
 js/sim/              the simulation (no graphics; also runs in Node)
   sim.js             world state, settlements, discoveries, life events
   agent.js           people: genes, needs, ideals, minds
@@ -118,9 +156,10 @@ js/sim/              the simulation (no graphics; also runs in Node)
   knowledge.js       the nine domains of understanding
   factions.js        leaders, creeds, schisms, raids
   world.js           archipelago generation, biomes, A* paths
-  space.js           the galaxy
+  space.js           the shared galaxy
+  cradle.js          the shared solar system and contact between peoples
   names.js           per-world generated language
 js/render/           Three.js: toon terrain, water, people, buildings, star map
 js/ui/ui.js          panels, inspector, chronicle, charts
-tools/               headless runner and local server
+tools/               headless runner, local server, mock database
 ```

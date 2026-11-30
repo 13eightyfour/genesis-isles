@@ -8,6 +8,7 @@ import { DOMAINS, DOMAIN_IDS, HOME_STYLES, tierFor, discoveryCost, unmetReq } fr
 import { BUILDINGS, BUILD_ORDER } from './buildings.js';
 import { Universe } from './space.js';
 import { Factions } from './factions.js';
+import { Contacts, cradleWorld } from './cradle.js';
 import { Language, makeCivName } from './names.js';
 import { gauss, clamp } from './rng.js';
 
@@ -15,15 +16,19 @@ const R = Math.random;
 const CELL = 8;
 
 export class Simulation {
+  // opts.planet: which world of the shared Cradle system this people lives on.
   static newGame(seed = Math.floor(Math.random() * 1e9), opts = {}) {
     const s = new Simulation();
     s.init(seed, opts);
     return s;
   }
 
-  baseState(seed) {
+  baseState(seed, langSeed = seed) {
     this.seed = seed;
-    this.lang = new Language(seed);
+    this.langSeed = langSeed;
+    this.lang = new Language(langSeed);
+    this.outbox = [];
+    this.neighbors = {};
     this.time = 0;
     this.agents = [];
     this.agentById = new Map();
@@ -61,14 +66,21 @@ export class Simulation {
   }
 
   init(seed, opts = {}) {
-    this.baseState(seed);
+    const worldNo = opts.worldNo || 1;
+    const cw = opts.planet !== undefined && opts.planet !== null ? cradleWorld(opts.planet) : null;
+    if (cw) seed = cw.seed;
+    // a later people on the same planet shares its land but grows a new tongue
+    this.baseState(seed, seed + (worldNo - 1) * 7919);
     if (opts.wanderers !== undefined) this.wanderers = opts.wanderers;
-    this.worldNo = opts.worldNo || 1;
+    this.worldNo = worldNo;
+    this.planet = cw ? cw.index : 0;
     setNextAgentId(1);
     this.world = new World(seed, this.lang).generate();
+    this.world.tempOffset = cw ? cw.tempOffset : 0;
     this.civName = makeCivName(this.lang);
     this.space = new Universe(seed, this.lang);
     this.factions = new Factions(this);
+    this.contacts = new Contacts(this);
     this.time = DAY * 0.3;
     this.recomputeEffects();
     const start = this.world.findStart();
@@ -556,7 +568,7 @@ export class Simulation {
     const i = this.agents.indexOf(a);
     if (i >= 0) this.agents.splice(i, 1);
     this.agentById.delete(a.id);
-    const emigrated = cause === 'emigrated';
+    const emigrated = cause === 'emigrated' || cause === 'departed';
     if (!emigrated) {
       this.stats.deaths++;
       this.stats.causes[cause] = (this.stats.causes[cause] || 0) + 1;
@@ -595,6 +607,27 @@ export class Simulation {
       this.log(`💀 The last of ${this.civName} has died. The island is silent once more.`, 'era');
     }
   }
+  // crew from another world of the Cradle, here for a short while
+  makeVisitor(name, home, civName, color, fromPlanet) {
+    const w = this.world;
+    let x = home.x + 0.5, y = home.y + 0.5;
+    for (let k = 0; k < 20; k++) {
+      const tx = home.x + (R() - 0.5) * 8, ty = home.y + (R() - 0.5) * 8;
+      if (w.isLand(Math.floor(tx), Math.floor(ty))) { x = tx; y = ty; break; }
+    }
+    const a = new Agent({
+      name, lineage: civName, sex: R() < 0.5 ? 'F' : 'M', age: 25 + R() * 15, genes: randomGenes(0.1), x, y,
+      settlementId: home.id, role: 'voyager', generation: 1,
+    });
+    a.visitor = { civName, color, from: fromPlanet };
+    a.visitorLeaveAt = this.time + DAY * 0.5;
+    a.lifeGoal = { id: 'stars', text: 'Meet the people of another world', done: true };
+    this.addAgent(a);
+    a._title = 'Visitor';
+    a.addThought(this, `So this is the world they call home. They are so like us.`);
+    return a;
+  }
+
   launchCrew(a) {
     if (!this.space.wantsCrew(this)) return;
     this.space.addCrew(this, a);
@@ -634,6 +667,7 @@ export class Simulation {
     if (this.timers.membership <= 0) { this.timers.membership = 10; this.computeMembership(); }
     for (const s of this.settlements.slice()) this.updateSettlement(s, dt);
     this.factions.update(dt);
+    this.contacts.update(dt);
 
     this.timers.disc -= dt;
     if (this.timers.disc <= 0) { this.timers.disc = 5; this.checkDiscoveries(); }
@@ -664,6 +698,7 @@ export class Simulation {
     this.members.clear();
     for (const s of this.settlements) this.members.set(s.id, []);
     for (const a of this.agents) {
+      if (a.visitor) continue;
       let m = this.members.get(a.settlementId);
       if (!m) { a.settlementId = this.settlements[0].id; m = this.members.get(a.settlementId); }
       m.push(a);
@@ -1172,7 +1207,7 @@ export class Simulation {
   // ------------------------------------------------------------- save/load
   serialize() {
     return {
-      v: 2, seed: this.seed, time: this.time, civName: this.civName, savedAt: Date.now(), wanderers: this.wanderers,
+      v: 3, seed: this.seed, langSeed: this.langSeed, planet: this.planet, contacts: this.contacts.serialize(), outbox: this.outbox, time: this.time, civName: this.civName, savedAt: Date.now(), wanderers: this.wanderers,
       world: this.world.serialize(),
       agents: this.agents.map((a) => a.serialize()),
       settlements: roundDeep(this.settlements),
@@ -1194,9 +1229,11 @@ export class Simulation {
   }
 
   static deserialize(o) {
-    if (o.v !== 2) throw new Error('Old save format');
+    if (o.v !== 3) throw new Error('Old save format');
     const sim = new Simulation();
-    sim.baseState(o.seed);
+    sim.baseState(o.seed, o.langSeed ?? o.seed);
+    sim.planet = o.planet ?? 0;
+    sim.outbox = o.outbox || [];
     sim.time = o.time;
     sim.civName = o.civName;
     sim.wanderers = o.wanderers;
@@ -1205,6 +1242,8 @@ export class Simulation {
     sim.knowledge = o.knowledge;
     sim.ages = o.ages;
     sim.factions = new Factions(sim, o.factions);
+    sim.contacts = new Contacts(sim, o.contacts);
+    sim.world.tempOffset = o.planet !== undefined ? cradleWorld(o.planet).tempOffset : 0;
     sim.chronicle = o.chronicle || [];
     sim.stats = { ...sim.stats, ...o.stats };
     sim.history = o.history || [];

@@ -1,6 +1,7 @@
 // The star map: a separate scene showing only what this civilisation has seen.
 import * as THREE from 'three';
 import { glowTexture } from './toon.js';
+import { CRADLE_WORLDS, cradleWorld } from '../sim/cradle.js';
 
 export class UniverseView {
   constructor(renderer, sim) {
@@ -43,7 +44,8 @@ export class UniverseView {
     hg.setAttribute('position', new THREE.BufferAttribute(hp, 3));
     hg.setAttribute('color', new THREE.BufferAttribute(hc, 3));
     hg.setAttribute('size', new THREE.BufferAttribute(hs, 1));
-    this.scene.add(new THREE.Points(hg, this.mat));
+    this.haze = new THREE.Points(hg, this.mat);
+    this.scene.add(this.haze);
     // ships
     this.shipGeo = new THREE.BufferGeometry();
     this.shipPos = new Float32Array(600 * 3);
@@ -66,6 +68,21 @@ export class UniverseView {
     this.homeRing.position.copy(this.target);
     this.homeRing.rotation.x = -Math.PI / 2;
     this.scene.add(this.homeRing);
+    // the Cradle: our sun's worlds, visible when zoomed in on home
+    this.cradle = new THREE.Group();
+    this.cradle.position.copy(this.target);
+    this.planetDots = [];
+    for (let j = 0; j < CRADLE_WORLDS; j++) {
+      const r = cradleWorld(j).orbit * 2.2;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.012, r + 0.012, 64), new THREE.MeshBasicMaterial({ color: 0x6f7fb0, transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2;
+      this.cradle.add(ring);
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      dot.userData = { r, phase: j * 2.4 };
+      this.cradle.add(dot);
+      this.planetDots.push(dot);
+    }
+    this.scene.add(this.cradle);
     this.raycaster = new THREE.Raycaster();
     this.raycaster.params.Points.threshold = 1.2;
   }
@@ -113,6 +130,17 @@ export class UniverseView {
     this.lineGeo.setDrawRange(0, l);
     this.lineGeo.attributes.position.needsUpdate = true;
     this.homeRing.rotation.z = time * 0.3;
+    const sim = this.sim;
+    this.planetDots.forEach((d, j) => {
+      const a = d.userData.phase + time * (0.25 / (1 + j * 0.4));
+      d.position.set(Math.cos(a) * d.userData.r, 0, Math.sin(a) * d.userData.r);
+      const k = sim.contacts.known[j];
+      d.material.color.setHex(j === sim.planet ? 0xffd36b : k?.stage >= 3 ? 0x5cffb0 : k?.stage >= 1 ? 0x9fd0ff : 0x8890a8);
+      d.scale.setScalar(j === sim.planet ? 1.6 : 1);
+    });
+    this.cradle.visible = this.dist < 30;
+    this.haze.visible = this.dist > 22;
+    this.homeRing.visible = this.dist >= 12;
     this.camera.position.set(
       this.target.x + Math.cos(this.yaw) * Math.cos(this.pitch) * this.dist,
       this.target.y + Math.sin(this.pitch) * this.dist,

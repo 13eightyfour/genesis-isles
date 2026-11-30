@@ -6,6 +6,7 @@ import { DOMAINS, DOMAIN_IDS, discoveryCost, unmetReq, HOME_STYLES } from '../si
 import { BIOME_NAMES, RES } from '../sim/world.js';
 import { BUILDINGS } from '../sim/buildings.js';
 import { ROLE_COLORS } from '../render/entities.js';
+import { CRADLE_WORLDS, cradleWorld } from '../sim/cradle.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -43,7 +44,7 @@ export class UI {
       <div class="civ"><div id="civName"></div><div id="ageName"></div></div>
       <div class="date"><span id="dYear"></span><span id="dSeason"></span><span id="dDay"></span><span id="dClock"></span></div>
       <div class="stats"><span title="Population" id="sPop"></span><span title="Settlements" id="sSet"></span><span title="Factions" id="sFac"></span><span title="Off-world" id="sSpace"></span></div>
-      <div class="pace" title="The world runs on its own. One day passes every real hour, even while this page is closed.">⏳ 1 day = 1 hour</div>
+      <div class="pace" title="The world runs on its own. One day passes every 20 real minutes, even while this page is closed.">⏳ 1 day = 20 min</div>
     </div>
     <div id="left" class="panel side">
       <h3>Civilisation <span class="sub" id="setSel"></span></h3>
@@ -55,7 +56,7 @@ export class UI {
     </div>
     <div id="right" class="panel side hidden"><button class="close" id="closeInspect">✕</button><div id="inspect"></div></div>
     <div id="chronicle" class="panel">
-      <div class="tabs" id="chronTabs">${['all', 'tech', 'faction', 'life', 'conflict', 'explore'].map((t) => `<button data-f="${t}">${{ all: 'All', tech: 'Discoveries', faction: 'Factions', life: 'Life', conflict: 'Conflict', explore: 'Explore' }[t]}</button>`).join('')}</div>
+      <div class="tabs" id="chronTabs">${['all', 'tech', 'faction', 'life', 'conflict', 'explore'].map((t) => `<button data-f="${t}">${{ all: 'All', tech: 'Discoveries', faction: 'Factions', life: 'Life', conflict: 'Conflict', explore: 'Explore & Contact' }[t]}</button>`).join('')}</div>
       <div id="chronList"></div>
     </div>
     <div id="toolbar" class="panel">
@@ -121,8 +122,9 @@ export class UI {
     el.classList.remove('hidden');
     const fx = this.sim.fx;
     let body = `<h3>The Heavens</h3><p class="dim">${u.discoveredCount ? `${u.discoveredCount} stars charted · ${u.visitedCount - 1} surveyed · ${u.colonies} colonies · ${fmt(u.population)} living off-world` : 'No one has yet tried to name the lights in the night sky. Their meaning — if they have one — is still to be worked out.'}</p>`;
+    body += this.cradleHTML();
     if (fx.space > 0) {
-      body += `<h4>Home system</h4>` + u.bodies.map((b) => `<div class="row"><span>${esc(b.name)}</span><span>${b.colonized ? '🟢 ' + fmt(b.pop) : '—'}</span></div>`).join('');
+      body += `<h4>Within reach</h4>` + u.bodies.map((b) => `<div class="row"><span>${esc(b.name)}</span><span>${b.colonized ? '🟢 ' + fmt(b.pop) : '—'}</span></div>`).join('');
       body += `<div class="row"><span>Satellites</span><span>${u.satellites}</span></div><div class="row"><span>Ships in transit</span><span>${u.ships.length}</span></div>`;
     }
     if (s) {
@@ -133,6 +135,24 @@ export class UI {
     }
     body += `<p class="dim small">Drag to rotate · scroll to zoom · click a star</p>`;
     el.innerHTML = body;
+  }
+
+  cradleHTML() {
+    const sim = this.sim, net = this.app.net, C = sim.contacts;
+    const status = { alone: 'Running alone — no shared database configured', connecting: 'Reaching the other worlds…', online: `🌐 Linked with the Cradle · ${net.othersCount()} other ${net.othersCount() === 1 ? 'people' : 'peoples'} in this system`, offline: '⚠️ Cannot reach the other worlds right now', full: 'Every world in the Cradle is taken — watching alone', displaced: 'This world was given to someone new after a long absence' }[net.status] || '';
+    const stageText = ['a pale dot of light', 'lights seen — someone is there', 'voices heard', 'met'];
+    let rows = '';
+    for (let j = 0; j < CRADLE_WORLDS; j++) {
+      const w = cradleWorld(j);
+      const k = C.known[j];
+      const nb = sim.neighbors[j];
+      let what;
+      if (j === sim.planet) what = `<b>home</b> · ${w.tempOffset >= 0 ? 'warm' : 'cool'} orbit`;
+      else if (!k || !k.stage) what = sim.lv('sky') >= 3 && !nb ? 'silent and still' : stageText[0];
+      else what = k.stage >= 2 ? `${stageText[k.stage]}: <b>${esc(k.theirName || '?')}</b>${nb && k.stage >= 2 ? ` · ${esc(nb.eraName || '')}` : ''}` : stageText[k.stage];
+      rows += `<div class="row"><span>${j === sim.planet ? '⭐' : k?.stage >= 3 ? '🤝' : k?.stage >= 1 ? '✨' : '•'} ${esc(C.name(j) === 'our world' ? sim.lang.named('homeworld', 2, 2) : C.name(j))}</span><span>${what}</span></div>`;
+    }
+    return `<h4>The Cradle — our sun's ${CRADLE_WORLDS} worlds</h4><div class="small dim">${status}</div>${rows}`;
   }
 
   select(sel) {
@@ -157,7 +177,7 @@ export class UI {
     const sim = this.sim;
     const d = dateString(sim);
     $('#civName').textContent = sim.civName + (sim.worldNo > 1 ? ` · world ${sim.worldNo}` : '');
-    $('#ageName').textContent = sim.eraName;
+    $('#ageName').textContent = `${sim.eraName} · on ${sim.lang.named('homeworld', 2, 2)}`;
     $('#dYear').textContent = `Year ${d.year}`;
     $('#dSeason').textContent = d.season;
     $('#dDay').textContent = `Day ${d.day}`;
@@ -229,7 +249,7 @@ export class UI {
       el.innerHTML = `
         <div class="who"><div class="avatar" style="background:${a.isAdult ? hex(ROLE_COLORS[a.role] || 0xaaaaaa) : '#f7d65c'}">${a.sex === 'F' ? '♀' : '♂'}</div>
         <div><h3>${esc(a.name)} <span class="sub">${esc(a.lineage)}</span></h3>
-        <div class="dim">${a.leads ? '📣 Speaker' : esc(a._title || a.role)} · age ${Math.floor(a.age)} · gen ${a.generation}${a.founder ? ' · one of the first two' : ''}${a.inbred > 0.05 ? ' · close kin parents' : ''}</div>
+        <div class="dim">${a.visitor ? `👽 Visitor from ${esc(sim.contacts.name(a.visitor.from))} (${esc(a.visitor.civName)})` : a.leads ? '📣 Speaker' : esc(a._title || a.role)} · age ${Math.floor(a.age)} · gen ${a.generation}${a.founder ? ' · one of the first two' : ''}${a.inbred > 0.05 ? ' · close kin parents' : ''}</div>
         <div class="dim">of ${s ? `<a data-settlement="${s.id}">${esc(s.name)}</a>` : '—'}</div></div></div>
         <div class="thought">💭 “${esc(a.thoughts[0]?.text || '...')}”</div>
         <div class="doing">${ac ? (ac.icon || '•') + ' ' + esc(ac.label || ac.type) : 'Deciding what to do'}${a.pregnant > 0 ? ' · 🤰 expecting' : ''}${a.sick > 0 ? ' · 🤒 sick' : ''}</div>
@@ -293,7 +313,7 @@ export class UI {
     if (n === this.lastChron) return;
     this.lastChron = n;
     const f = this.chronFilter;
-    const items = sim.chronicle.filter((c) => f === 'all' || c.type === f || (f === 'tech' && c.type === 'era') || (f === 'life' && (c.type === 'death' || c.type === 'milestone')) || (f === 'explore' && c.type === 'space')).slice(-120).reverse();
+    const items = sim.chronicle.filter((c) => f === 'all' || c.type === f || (f === 'tech' && c.type === 'era') || (f === 'life' && (c.type === 'death' || c.type === 'milestone')) || (f === 'explore' && (c.type === 'space' || c.type === 'contact'))).slice(-120).reverse();
     $('#chronList').innerHTML = items.map((c) => {
       const d = Math.floor(c.t / DAY);
       return `<div class="entry ${c.type}"><span class="when">Y${Math.floor(d / 4) + 1} D${d + 1}</span>${esc(c.text)}</div>`;
@@ -305,7 +325,7 @@ export class UI {
     if (this.seenChron > sim.chronicle.length) this.seenChron = sim.chronicle.length;
     for (; this.seenChron < sim.chronicle.length; this.seenChron++) {
       const c = sim.chronicle[this.seenChron];
-      if (['era', 'tech', 'faction', 'conflict', 'space'].includes(c.type) || (c.type === 'explore' && /settlers|land/.test(c.text))) this.toast(c.text, c.type);
+      if (['era', 'tech', 'faction', 'conflict', 'space', 'contact'].includes(c.type) || (c.type === 'explore' && /settlers|land/.test(c.text))) this.toast(c.text, c.type);
     }
   }
 
@@ -420,7 +440,7 @@ export class UI {
       $('#geneSel').onchange = () => this.drawCharts();
     } else if (this.modal === 'settings') {
       body.innerHTML = `<h2>⚙️ View settings</h2>
-        <p class="dim">These only change what you see. The world itself cannot be touched — it runs on its own, one day every real hour, and keeps living while this page is closed.</p>
+        <p class="dim">These only change what you see. The world itself cannot be touched — it runs on its own, one day every 20 real minutes, and keeps living while this page is closed.</p>
         <label class="row"><span>Show activity icons above heads</span><input type="checkbox" id="optBubbles" ${this.bubblesOn ? 'checked' : ''}></label>
         <label class="row"><span>Shadows</span><input type="checkbox" id="optShadows" ${this.r.gl.shadowMap.enabled ? 'checked' : ''}></label>
         <div class="row"><span>World seed</span><span><code>${sim.seed}</code></span></div>
@@ -430,7 +450,8 @@ export class UI {
     } else if (this.modal === 'help') {
       body.innerHTML = `<h2>❓ How to watch</h2>
         <p>Two beings wake on an island with nothing. Everything after that — words, fire, homes, beliefs, leaders, wars, voyages and, perhaps, the stars — is up to them. Nothing is scripted and no real-world history is used: discoveries emerge from what they live through, and are named in their own language.</p>
-        <p>You are only a witness. Nothing you do can change their world. One day there lasts one real hour, and it keeps living while this page is closed — come back tomorrow and a whole day will have passed. If they ever die out, another world begins by itself.</p>
+        <p>You are only a witness. Nothing you do can change their world. One day there lasts 20 real minutes, and it keeps living while this page is closed — come back in an hour and three days will have passed. If they ever die out, another people begins on the same world by itself.</p>
+        <p>Their sun is shared. Everyone who opens this page is given their own world in the same solar system — the Cradle. Whether your people ever discover the others, and whether that meeting is friendly, depends entirely on what each of them learns and believes.</p>
         <h4>Controls</h4>
         <div class="row"><span>Pan</span><span>Drag · WASD / arrows</span></div>
         <div class="row"><span>Zoom</span><span>Scroll · pinch · + / −</span></div>

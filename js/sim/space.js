@@ -1,7 +1,9 @@
-// The wider universe: a spiral galaxy that is slowly discovered, probed and colonised.
+// The wider universe: one spiral galaxy shared by everyone (the same seed for all
+// visitors), slowly discovered, probed and colonised. Each people names its stars
+// in its own language. The home star is the Cradle, whose system everyone shares.
 import { DAY } from './constants.js';
 import { mulberry32, gauss } from './rng.js';
-import { makeStarName } from './names.js';
+import { UNIVERSE_SEED } from './cradle.js';
 
 const STAR_TYPES = [
   { cls: 'M', color: 0xff9a6b, w: 0.45, hab: 0.25 },
@@ -14,8 +16,9 @@ const STAR_TYPES = [
 
 export class Universe {
   constructor(seed, lang) {
-    this.seed = seed;
+    this.seed = UNIVERSE_SEED;
     this.lang = lang;
+    void seed;
     this.stars = [];
     this.ships = [];
     this.home = 0;
@@ -31,7 +34,7 @@ export class Universe {
   }
 
   generate() {
-    const r = mulberry32(this.seed * 7 + 13);
+    const r = mulberry32(UNIVERSE_SEED * 7 + 13);
     const N = 240;
     for (let k = 0; k < N; k++) {
       const arm = k % 3;
@@ -42,7 +45,7 @@ export class Universe {
       let w = r(), type = STAR_TYPES[0];
       for (const st of STAR_TYPES) { if (w < st.w) { type = st; break; } w -= st.w; }
       this.stars.push({
-        id: k, name: makeStarName(this.lang, r), x: Math.cos(ang) * rad, y, z: Math.sin(ang) * rad,
+        id: k, name: this.lang.named('star' + k, 2, 3), x: Math.cos(ang) * rad, y, z: Math.sin(ang) * rad,
         cls: type.cls, color: type.color, size: 0.6 + r() * 0.8,
         planets: 1 + Math.floor(r() * 7), habitable: Math.min(1, type.hab * (0.4 + r() * 0.9)),
         discovered: false, visited: false, colonized: false, pop: 0, colonizedAt: 0, lastShip: 0,
@@ -60,11 +63,15 @@ export class Universe {
     h.discovered = h.visited = h.colonized = true;
     h.name = 'Home';
     h.habitable = 1;
+    // other bodies of the Cradle reachable from home: our own moon and orbital ring,
+    // plus empty planets that every people in the system may try to settle.
+    const L = this.lang;
     this.bodies = [
-      { name: makeStarName(this.lang, r) + ' (moon)', kind: 'moon', colonized: false, pop: 0, cap: 1500, tech: 3 },
-      { name: makeStarName(this.lang, r) + ' (rust world)', kind: 'planet', colonized: false, pop: 0, cap: 6000, tech: 4 },
-      { name: 'Orbital Ring', kind: 'habitat', colonized: false, pop: 0, cap: 9000, tech: 4 },
-      { name: makeStarName(this.lang, r) + ' (ice moon)', kind: 'moon', colonized: false, pop: 0, cap: 3000, tech: 5 },
+      { id: 'moon', name: L.named('moon', 2, 2) + ' (our moon)', kind: 'moon', shared: false, colonized: false, pop: 0, cap: 1500, tech: 3 },
+      { id: 's0', name: L.named('bodys0', 2, 2) + ' (rust world)', kind: 'planet', shared: true, colonized: false, pop: 0, cap: 6000, tech: 3 },
+      { id: 'ring', name: 'Orbital Ring', kind: 'habitat', shared: false, colonized: false, pop: 0, cap: 9000, tech: 4 },
+      { id: 's1', name: L.named('bodys1', 2, 2) + ' (ice world)', kind: 'planet', shared: true, colonized: false, pop: 0, cap: 3000, tech: 4 },
+      { id: 's2', name: L.named('bodys2', 2, 2) + ' (gas giant moon)', kind: 'moon', shared: true, colonized: false, pop: 0, cap: 4000, tech: 5 },
     ];
   }
 

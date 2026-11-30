@@ -33,6 +33,24 @@ function workRate(a, skill) {
 }
 
 // ---------------------------------------------------------------- decide
+// visitors from other worlds wander, look around and talk to locals
+export function decideVisitor(a, sim) {
+  const r = R();
+  let plan = null;
+  if (r < 0.45) {
+    const t = sim.nearestAgent(a, 12, (o) => !o.visitor && o.isAdult && !(o.action && (o.action.urgent || o.action.type === 'sleep')));
+    if (t) plan = act('chat', t.x, t.y, 24, { targetId: t.id, icon: '👽', label: 'Talking with ' + t.name });
+  }
+  if (!plan) {
+    const s = sim.settlementOf(a);
+    const cx = s ? s.x + 0.5 : a.x, cy = s ? s.y + 0.5 : a.y;
+    const ang = R() * Math.PI * 2, d = 1 + R() * 6;
+    const tx = cx + Math.cos(ang) * d, ty = cy + Math.sin(ang) * d;
+    plan = sim.world.isLand(Math.floor(tx), Math.floor(ty)) ? act('wander', tx, ty, 8, { label: 'Looking around in wonder', icon: '✨' }) : act('idle', a.x, a.y, 15, { label: 'Watching the locals' });
+  }
+  set(a, plan);
+}
+
 export function decide(a, sim) {
   const n = a.needs;
   const night = sim.isNight;
@@ -181,9 +199,9 @@ function planCourt(a, sim) {
   const s = sim.settlementOf(a);
   let best = null, bestS = -1e9;
   // siblings are only considered when nobody else exists to choose from
-  const strangers = sim.agents.some((o) => o !== a && !o.partnerId && o.isAdult && o.sex !== a.sex && o.age <= 50 && !sim.isKin(a, o));
+  const strangers = sim.agents.some((o) => o !== a && !o.visitor && !o.partnerId && o.isAdult && o.sex !== a.sex && o.age <= 50 && !sim.isKin(a, o));
   for (const o of sim.agents) {
-    if (o === a || o.partnerId || !o.isAdult || o.sex === a.sex || o.age > 50) continue;
+    if (o === a || o.visitor || o.partnerId || !o.isAdult || o.sex === a.sex || o.age > 50) continue;
     if (Math.abs(o.age - a.age) > 16) continue;
     if (sim.isParentChild(a, o) || (strangers && sim.isSibling(a, o))) continue;
     const d = Math.hypot(o.x - a.x, o.y - a.y);
