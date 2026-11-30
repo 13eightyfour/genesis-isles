@@ -159,6 +159,15 @@ export class Entities {
       drone: gear([colored(G.box(0.1, 0.04, 0.1), 0xffffff, M(0, 0, 0)), ...[[0.08, 0.08], [-0.08, 0.08], [0.08, -0.08], [-0.08, -0.08]].map(([x, z]) => colored(G.cyl(0.045, 0.045, 0.006, 10), 0xbfefff, M(x, 0.03, z))), colored(G.cyl(0.004, 0.004, 0.06, 4), 0x555555, M(0, -0.04, 0))]),
     };
     for (const m of Object.values(this.machines)) m.castShadow = true;
+    // war gear: spears by material, shields in the colour of whoever they fight for
+    for (const [tier, head] of [['s', 0x9a948c], ['m', 0xc9ced8], ['p', 0x6ff0ff]]) this.items['spear_' + tier] = gear([colored(G.cyl(0.008, 0.008, 0.42, 5), 0x6e4526, M(0, 0.08, 0.03)), colored(G.cone(0.022, 0.07, 5), head, M(0, 0.32, 0.03))]);
+    this.shield = mk(new THREE.CylinderGeometry(1, 1, 0.15, 12), tm, cap);
+    this.shieldBoss = mk(unit(), toon(0xd8d0c0), cap);
+    this.helmet = mk(new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), toon(0xb8bec8), cap);
+    this.scarf = mk(new THREE.TorusGeometry(1, 0.45, 6, 14), tm, cap);
+    this.cart = gear([colored(G.box(0.16, 0.08, 0.18), 0xffffff, M(0, 0.1, 0)), colored(G.box(0.17, 0.02, 0.19), 0xffffff, M(0, 0.15, 0)),
+      colored(G.cyl(0.05, 0.05, 0.02, 10), 0x4a3a2a, M(0.09, 0.05, 0, 0, 0, Math.PI / 2)), colored(G.cyl(0.05, 0.05, 0.02, 10), 0x4a3a2a, M(-0.09, 0.05, 0, 0, 0, Math.PI / 2)),
+      colored(G.cyl(0.005, 0.005, 0.16, 4), 0x6e4526, M(0.05, 0.1, 0.16, 0.9)), colored(G.cyl(0.005, 0.005, 0.16, 4), 0x6e4526, M(-0.05, 0.1, 0.16, 0.9))]);
     this.drop = mk(new THREE.SphereGeometry(1, 6, 4), new THREE.MeshBasicMaterial({ color: 0x8fd3ff }), cap * 3);
     this._items_done = {
       book: gear([colored(G.box(0.07, 0.09, 0.025), 0x8e3f5a, M(0, -0.03, 0.04)), colored(G.box(0.062, 0.082, 0.026), 0xf5efe0, M(0.006, -0.03, 0.04))]),
@@ -239,6 +248,12 @@ export class Entities {
         else if (t0 === 'build' || t0 === 'craft') { tool = 'hammer_' + tl; anim = 'chop'; }
         else if (t0 === 'fish') { tool = 'rod'; anim = 'hold'; }
         else if (t0 === 'hunt') tool = 'spear';
+        else if (t0 === 'skirmish') { tool = 'spear_' + tl; anim = 'fight'; heading = Math.atan2((act0.foeX ?? a.x) - a.x, (act0.foeY ?? a.y) - a.y); }
+        else if (t0 === 'drill') { tool = 'spear_' + tl; anim = 'drill'; }
+        else if (t0 === 'guard') tool = 'spear_' + tl;
+        else if (t0 === 'mine') { tool = 'pick_' + tl; anim = 'chop'; }
+        else if (t0 === 'herd') { tool = 'cane'; anim = 'hold'; }
+        else if (t0 === 'celebrate') anim = 'dance';
         else if (t0 === 'research') { tool = sim.era >= 9 ? 'slate' : 'book'; anim = 'hold'; }
         else if (t0 === 'farm') {
           const farm = sim.buildingById.get(act0.bid);
@@ -285,7 +300,8 @@ export class Entities {
       if (moving) {
         if (legs === 0) { const h = Math.abs(Math.sin(ph * 0.55)); bob = h * 0.09; squash = 0.85 + h * 0.25; }
         else bob = Math.abs(Math.sin(ph)) * 0.025;
-      } else if (at === 'play') bob = Math.abs(Math.sin(time * 8 + a.id)) * 0.1;
+      } else if (at === 'play' || (anim === 'dance' && working)) bob = Math.abs(Math.sin(time * (anim === 'dance' ? 6 : 8) + a.id)) * 0.1;
+      else if (anim === 'fight' && working) bob = Math.abs(Math.sin(time * 10 + a.id)) * 0.04;
       else if (at === 'chat' && working) bob = Math.max(0, Math.sin(time * 5 + a.id)) * 0.02;
       const boatLift = onWater ? 0.1 + Math.sin(time * 2 + a.id) * 0.02 : 0;
       _v.set(ax - S / 2, sy + bob + boatLift, ay - S / 2);
@@ -358,6 +374,9 @@ export class Entities {
         if (working && at === 'preach' && side > 0) { rx = -2.6; rz = 0.2; }
         if (working && at === 'chat') rx = -0.5 + Math.sin(time * 6 + a.id + side) * 0.35;
         if (at === 'play') rz = side * (1.2 + Math.sin(time * 8 + a.id) * 0.4);
+        if (working && anim === 'dance') { rx = -2.4 + Math.sin(time * 6 + a.id + side) * 0.5; rz = side * (0.5 + Math.sin(time * 6 + a.id) * 0.3); }
+        if (working && anim === 'fight' && side > 0) rx = -1.4 + Math.sin(time * 11 + a.id) * 0.9;
+        if (working && anim === 'drill' && side > 0) rx = -1.2 + Math.sin(time * 4 + a.id) * 0.6;
         if (asleep) { rx = 0; rz = side * 0.2; }
         L(_c1, side * bw * 0.98, shoulderY, legs === 4 ? bw * 0.4 : 0, rx, 0, rz);
         _c2.multiplyMatrices(_b, _c1);
@@ -411,6 +430,15 @@ export class Entities {
       if (p.crest && detail) p.feathers.forEach((fc, i) => this.put(this.feather, H, L(_l, 0, hr * 0.9, -hr * 0.15, -0.3, 0, (i - 1) * 0.45 + wig * 0.5, 0.022, 0.06, 0.01), fc));
 
       // ruff and tail
+      // fighters: shield and helmet; winter: a scarf for those who feel the cold
+      const fighting = working && (at === 'skirmish' || at === 'guard' || at === 'drill') || (a.role === 'warrior' && !child && !asleep);
+      if (fighting && detail) {
+        const fac = a.factionId ? sim.factions.get(a.factionId) : null;
+        this.put(this.shield, _b, L(_l, -bw * 1.05, legH + bh * 0.55 * squash, bw * 0.4, Math.PI / 2, 0, 0.25, bw * 0.75, 1, bw * 0.75), _c.set(fac ? fac.color : '#8a6a4a'));
+        this.put(this.shieldBoss, _b, L(_l, -bw * 1.17, legH + bh * 0.55 * squash, bw * 0.4, 0, 0, 0, bw * 0.15));
+        if (toolTier !== 's') this.put(this.helmet, _b, L(_l, 0, legH + bh * squash + hr * 0.78 + hr * 0.2, legs === 4 ? bw * 0.95 : 0, -0.1, 0, 0, hr * 1.08, hr * 0.9, hr * 1.08));
+      }
+      if (sim.season === 3 && a.genes.coldTol < 0.55 && !p.fluff && !asleep && detail) this.put(this.scarf, _b, L(_l, 0, legH + bh * 0.97 * squash, legs === 4 ? bw * 0.5 : 0, Math.PI / 2, 0, 0, bw * 0.8, bw * 0.8, bw * 0.8), p.accent);
       if (p.fluff) this.put(this.ruff, _b, L(_l, 0, legH + bh * 0.95 * squash, headZ * 0.5, Math.PI / 2, 0, 0, bw * 0.92, bw * 0.92, bw * 0.92), p.accent);
       if (p.tail) {
         const wag = Math.sin(time * (moving ? 10 : 4) + a.id) * 0.5;
@@ -446,7 +474,11 @@ export class Entities {
       // carried load
       if (a.carry && a.carry.amount > 0 && !asleep) {
         const col = a.carry.type === 'food' ? 0xd94f4f : a.carry.type === 'wood' ? 0x8a5a33 : a.carry.type === 'ore' ? 0xe0a030 : a.carry.type === 'goods' ? 0x6c9fd9 : 0xa8a4a0;
-        this.put(this.carry, _b, L(_l, 0, legH + bh * 0.6, -bw * 1.1 * zs, 0, 0, 0, 0.9), _c.setHex(col));
+        if (lvT >= 4 && moving) {
+          // with wheels, loads travel by cart
+          this.put(this.cart, _b, L(_l, 0, 0, -bw * 1.4 * zs - 0.12, 0, 0, 0, 1 / scale * 0.8, 1 / scale * 0.8, 1 / scale * 0.8), _c.setHex(lvT >= 5 ? 0xc9d6e8 : 0xb98b55));
+          this.put(this.carry, _b, L(_l, 0, 0.13 / scale, -bw * 1.4 * zs - 0.12, 0, 0, 0, 0.7), _c.setHex(col));
+        } else this.put(this.carry, _b, L(_l, 0, legH + bh * 0.6, -bw * 1.1 * zs, 0, 0, 0, 0.9), _c.setHex(col));
       }
 
       // shadow / boat

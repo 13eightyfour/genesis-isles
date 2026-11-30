@@ -167,3 +167,9 @@ body.universe #left, body.universe #chronicle, body.universe #right { display: n
 #splash .panel { padding: 18px 26px; text-align: center; }
 #chronList .contact { color: #0f7a6c; font-weight: 600; }
 .toast.contact { background: #dbf7f0; font-weight: 600; }
+#chronList .war { color: #a8322a; font-weight: 600; }
+#chronList .moral { color: #6a4a1a; font-style: italic; }
+#chronList .festival { color: #b0406a; }
+.toast.war { background: #ffd9d2; font-weight: 600; }
+.toast.moral { background: #f5ead2; }
+.toast.festival { background: #ffe6f2; }

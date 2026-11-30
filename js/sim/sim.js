@@ -9,6 +9,7 @@ import { BUILDINGS, BUILD_ORDER } from './buildings.js';
 import { Universe } from './space.js';
 import { Factions } from './factions.js';
 import { Contacts, cradleWorld } from './cradle.js';
+import { Society } from './society.js';
 import { Language, makeCivName } from './names.js';
 import { gauss, clamp, random, getRandomState, setRandomState, hypot } from './rng.js';
 
@@ -84,6 +85,7 @@ export class Simulation {
     this.space = new Universe(seed, this.lang);
     this.factions = new Factions(this);
     this.contacts = new Contacts(this);
+    this.society = new Society(this);
     this.time = DAY * 0.3;
     this.recomputeEffects();
     const start = this.world.findStart();
@@ -704,6 +706,7 @@ export class Simulation {
     if (this.timers.membership <= 0) { this.timers.membership = 10; this.computeMembership(); }
     for (const s of this.settlements.slice()) this.updateSettlement(s, dt);
     this.factions.update(dt);
+    this.society.update(dt);
     if (this.authoritative) this.contacts.update(dt);
 
     this.timers.disc -= dt;
@@ -824,15 +827,42 @@ export class Simulation {
       s.stock.food *= 1 - 0.04 * this.fx.spoil * days;
       s.stock.food = Math.min(s.stock.food, this.storageCap(s));
       const power = this.buildings.some((p) => p.type === 'powerplant' && p.built) ? 2 : 1;
+      const ind = s.policy?.industry === 'expand' ? 1.5 : s.policy?.industry === 'restrict' ? 0.5 : 1;
+      let smoke = 0;
       for (const b of this.buildings) {
         if (!b.built || b.settlementId !== s.id) continue;
-        if (b.type === 'pen') this.deposit(s, 'food', 6 * this.foodMult * days);
-        if (b.type === 'factory') {
-          this.deposit(s, 'goods', 8 * power * days);
-          s.stock.ore += 2 * days;
-          if (this.fx.synth) { s.stock.wood += 12 * power * days; s.stock.stone += 12 * power * days; s.stock.ore += 5 * power * days; }
+        if (b.type === 'pen') {
+          // tended herds breed and give wool and hides as well as food
+          const tended = this.time - (b.lastTended || -1e9) < DAY * 0.5;
+          this.deposit(s, 'food', (tended ? 9 : 5) * this.foodMult * days);
+          if (tended) this.deposit(s, 'goods', 2 * days);
         }
+        if (b.type === 'mine') { s.stock.stone += 1.5 * days; if (this.fx.ore) s.stock.ore += 0.8 * days; smoke += 0.006; }
+        if (b.type === 'factory') {
+          this.deposit(s, 'goods', 8 * power * days * ind);
+          s.stock.ore += 2 * days * ind;
+          if (this.fx.synth) { s.stock.wood += 12 * power * days * ind; s.stock.stone += 12 * power * days * ind; s.stock.ore += 5 * power * days * ind; }
+          smoke += 0.045 * ind;
+        }
+        if (b.type === 'powerplant') smoke += 0.03 * (this.lv('fire') >= 6 ? 0.1 : 1);
+        if (b.type === 'forge') smoke += 0.01;
         if (b.type === 'lab') this.addKnowledge(null, 2 * days);
+      }
+      // smoke builds up; cleaner knowledge and time wash it away
+      const clean = 0.03 * (1 + (this.lv('fire') >= 6 ? 3 : 0) + (this.lv('tools') >= 6 ? 2 : 0) + (this.lv('growing') >= 6 ? 1 : 0));
+      s.pollution = clamp((s.pollution || 0) + (smoke - clean) * days, 0, 1);
+      if (s.pollution > 0.3) for (const a of members) { a.ideals.progress -= 0.002 * s.pollution; a.ideals.community += 0.002 * s.pollution; }
+      // planting groves (or not)
+      if (s.policy?.forest === 'plant' && R() < 0.5) {
+        const w = this.world, S = w.size;
+        for (let k = 0; k < 3; k++) {
+          const x = s.x + Math.floor((R() - 0.5) * 16), y = s.y + Math.floor((R() - 0.5) * 16);
+          if (!w.inBounds(x, y)) continue;
+          const i = y * S + x;
+          if (w.isLandI(i) && w.res[i] === RES.NONE && !w.building[i] && (w.biome[i] === BIOME.GRASS || w.biome[i] === BIOME.FOREST) && hypot(x - s.x, y - s.y) > 4) {
+            w.res[i] = RES.TREE; w.resAmt[i] = 1; w.dirty.add(i); break;
+          }
+        }
       }
       const gov = this.factions.get(s.factionId);
       if ((this.fx.share && this.buildings.some((b) => b.type === 'market' && b.built && b.settlementId === s.id)) || (gov && gov.creed.stance === 'benevolent')) this.shareStock(s, gov && gov.creed.stance === 'benevolent');
@@ -879,6 +909,9 @@ export class Simulation {
       case 'healer': v = g.intellect * 0.6 + g.empathy * 0.9 + id.community * 0.3 + a.skill('heal'); break;
       case 'explorer': v = g.curiosity * 1.2 + g.vigor * 0.5 + id.wander * 0.9 + a.skill('explore') - (elder ? 1.2 : 0); break;
       case 'voyager': v = g.vigor * 0.8 + g.intellect * 0.8 + id.wander * 0.6 - (a.age > 45 ? 1.5 : 0); break;
+      case 'warrior': v = g.aggression * 1.1 + g.strength * 0.8 + g.vigor * 0.3 - g.empathy * 0.5 + a.skill('fight') - (elder ? 1.5 : 0); break;
+      case 'miner': v = g.strength * 0.8 + g.constitution * 0.6 + a.skill('labor') - (elder ? 0.8 : 0); break;
+      case 'herder': v = g.empathy * 0.7 + g.constitution * 0.4 + a.skill('herd'); break;
     }
     const goal = a.lifeGoal && a.lifeGoal.id;
     if ((goal === 'discover' && role === 'scholar') || (goal === 'explore' && role === 'explorer') || (goal === 'heal' && role === 'healer') ||
@@ -912,6 +945,14 @@ export class Simulation {
     const seaTaboo = gov && gov.creed.taboo === 'water';
     if (!seaTaboo && (this.world.exploredFrac === undefined || this.world.exploredFrac < 0.95)) frac.explorer = clamp((this.sailLevel ? 0.05 : 0.03) + ci.wander * 0.04, 0, 0.12);
     if (avail.has('voyager') && !(gov && gov.creed.taboo === 'sky')) frac.voyager = 0.04;
+    // war, mining and herding
+    const atWar = this.society.warsOf(s.id).length > 0;
+    const hawk = gov && (gov.creed.stance === 'predatory' || gov.creed.stance === 'zealous');
+    frac.warrior = atWar ? (s.policy?.conscript ? 0.3 : 0.14) : hawk ? 0.05 : (this.society.activeWars().length ? 0.02 : 0);
+    const mines = this.buildings.filter((b) => b.type === 'mine' && b.built && b.settlementId === s.id).length;
+    if (mines) frac.miner = Math.min(0.15, mines * 2 / N);
+    const pens = this.buildings.filter((b) => b.type === 'pen' && b.built && b.settlementId === s.id).length;
+    if (pens) frac.herder = Math.min(0.1, pens / N);
     let other = Object.values(frac).reduce((x, y) => x + y, 0);
     if (other > 1 - foodF) { const k = (1 - foodF) / other; for (const r in frac) frac[r] *= k; }
     const counts = {};
@@ -936,7 +977,7 @@ export class Simulation {
     counts.forager = Math.max(0, foodN);
 
     const pool = new Set(adults);
-    const order = ['voyager', 'explorer', 'healer', 'scholar', 'maker', 'builder', 'farmer', 'hunter', 'fisher', 'laborer', 'forager'];
+    const order = ['warrior', 'voyager', 'explorer', 'healer', 'scholar', 'maker', 'miner', 'herder', 'builder', 'farmer', 'hunter', 'fisher', 'laborer', 'forager'];
     for (const role of order) {
       let need = counts[role] || 0;
       if (!need) continue;
@@ -1037,7 +1078,10 @@ export class Simulation {
   findSite(s, type) {
     const w = this.world, S = w.size;
     const def = BUILDINGS[type];
-    const [r0, r1] = def.ring || [2, 12];
+    const pop = (this.members.get(s.id) || []).length;
+    let [r0, r1] = def.ring || [2, 12];
+    r1 += Math.floor(pop / 20);
+    if (type === 'farm' || type === 'pen' || type === 'mine') r0 += Math.floor(pop / 14);
     const cands = [];
     for (let y = Math.max(0, s.y - r1); y <= Math.min(S - 1, s.y + r1); y++) {
       for (let x = Math.max(0, s.x - r1); x <= Math.min(S - 1, s.x + r1); x++) {
@@ -1051,8 +1095,11 @@ export class Simulation {
         if (def.flat && (w.biome[i] === BIOME.MOUNTAIN || w.biome[i] === BIOME.SNOW || w.biome[i] === BIOME.HILLS)) continue;
         if (def.shore ? !w.coast[i] : (type !== 'farm' && w.coast[i] && R() < 0.7)) continue;
         if (type === 'campfire' && x === s.x && y === s.y) { cands.push([-10, i]); continue; }
+        if (def.hilly && !(w.h[i] >= 6 || w.biome[i] === BIOME.HILLS || w.biome[i] === BIOME.MOUNTAIN)) continue;
         let crowded = false;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        // growing towns pack their homes and halls shoulder to shoulder
+        const dense = (type === 'home' && pop > 30) || pop > 70;
+        if (!dense) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           if (!w.inBounds(x + dx, y + dy)) continue;
           const bid = w.building[(y + dy) * S + x + dx];
           if (!bid) continue;
@@ -1078,7 +1125,7 @@ export class Simulation {
       for (const k in b.cost) if (need[k] !== undefined) need[k] += b.cost[k];
     }
     const targets = {
-      wood: 25 + pop * 1.2 + need.wood + (this.fx.roles.has('maker') ? 10 : 0),
+      wood: (25 + pop * 1.2 + need.wood + (this.fx.roles.has('maker') ? 10 : 0)) * (s.policy?.forest === 'clear' ? 1.6 : 1),
       stone: (this.lv('shelter') >= 2 || this.lv('society') >= 2 || need.stone ? 12 + pop * 0.8 : 0) + need.stone,
       ore: this.fx.ore ? 6 + pop * 0.4 + need.ore : 0,
     };
@@ -1244,7 +1291,7 @@ export class Simulation {
   // ------------------------------------------------------------- save/load
   serialize() {
     return {
-      v: 4, rngState: this.rngState, anchorWall: this.anchorWall, anchorSim: this.anchorSim, seed: this.seed, langSeed: this.langSeed, planet: this.planet, contacts: this.contacts.serialize(), outbox: this.outbox, time: this.time, civName: this.civName, savedAt: Date.now(), wanderers: this.wanderers,
+      v: 4, rngState: this.rngState, anchorWall: this.anchorWall, anchorSim: this.anchorSim, seed: this.seed, langSeed: this.langSeed, planet: this.planet, contacts: this.contacts.serialize(), society: this.society.serialize(), outbox: this.outbox, time: this.time, civName: this.civName, savedAt: Date.now(), wanderers: this.wanderers,
       world: this.world.serialize(),
       agents: this.agents.map((a) => a.serialize()),
       settlements: roundDeep(this.settlements),
@@ -1290,6 +1337,7 @@ export class Simulation {
     sim.ages = o.ages;
     sim.factions = new Factions(sim, o.factions);
     sim.contacts = new Contacts(sim, o.contacts);
+    sim.society = new Society(sim, o.society);
     sim.world.tempOffset = o.planet !== undefined ? cradleWorld(o.planet).tempOffset : 0;
     sim.chronicle = o.chronicle || [];
     sim.stats = { ...sim.stats, ...o.stats };

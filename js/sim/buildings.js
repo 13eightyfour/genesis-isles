@@ -8,6 +8,7 @@ export const BUILDINGS = {
   shrine:     { name: 'Gathering Stone',          cost: { wood: 4, stone: 12 },               time: 150, perPop: 0,  minPop: 6,  ring: [3, 7] },
   farm:       { name: 'Field',            cost: { wood: 6 },                          time: 90,  ring: [4, 16], flat: true },
   pen:        { name: 'Pen',      cost: { wood: 16 },                         time: 120, perPop: 22, minPop: 10, ring: [5, 14] },
+  mine:       { name: 'Mine',            cost: { wood: 20, stone: 6 },               time: 200, perPop: 40, minPop: 12, ring: [3, 16], hilly: true },
   workshop:   { name: 'Workshop',        cost: { wood: 16, stone: 12 },              time: 180, perPop: 45, minPop: 10, ring: [2, 8] },
   dock:       { name: 'Jetty',            cost: { wood: 20 },                         time: 160, perPop: 0,  minPop: 8,  ring: [1, 20], shore: true },
   library:    { name: 'Archive',         cost: { wood: 18, stone: 30 },              time: 260, perPop: 0,  minPop: 14, ring: [2, 9], research: 1.25 },
@@ -22,5 +23,5 @@ export const BUILDINGS = {
   spaceport:  { name: 'Spaceport',       cost: { stone: 120, ore: 90, goods: 60 },   time: 800, perPop: 0,  minPop: 50, ring: [8, 26], capital: true },
 };
 
-export const BUILD_ORDER = ['campfire', 'granary', 'shrine', 'workshop', 'dock', 'library', 'market', 'pen', 'forge',
+export const BUILD_ORDER = ['campfire', 'granary', 'shrine', 'mine', 'workshop', 'dock', 'library', 'market', 'pen', 'forge',
   'temple', 'university', 'factory', 'powerplant', 'lab', 'launchpad', 'spaceport'];

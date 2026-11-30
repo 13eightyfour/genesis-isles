@@ -8,6 +8,7 @@ export const BIOME = { DEEP: 0, SEA: 1, SHALLOW: 2, BEACH: 3, GRASS: 4, FOREST: 
 export const BIOME_NAMES = ['Deep Sea', 'Sea', 'Shallows', 'Beach', 'Grassland', 'Forest', 'Hills', 'Mountain', 'Snowfield', 'Desert', 'Tundra'];
 export const RES = { NONE: 0, TREE: 1, PINE: 2, PALM: 3, BUSH: 4, ROCK: 5, ORE: 6 };
 export const RES_MAX = [0, 7, 6, 4, 4, 22, 16];
+export const ROAD = 40; // footsteps before a path becomes a road
 
 export class World {
   constructor(seed, lang) {
@@ -24,6 +25,7 @@ export class World {
     this.land = new Int16Array(N).fill(-1);
     this.building = new Int32Array(N);      // building id at tile (0 = none)
     this.shoreDist = new Float32Array(N);   // distance (tiles) to nearest land, for water
+    this.traffic = new Uint8Array(N);       // footsteps: well-trodden tiles become roads
     this.coast = new Uint8Array(N);         // land tile next to water
     this.lat = new Float32Array(N);
     this.landmasses = [];                    // {id, size, name, discovered, cx, cy}
@@ -269,6 +271,11 @@ export class World {
     this.regrowAcc = 0;
     const days = step / DAY;
     const sf = [1.1, 1.3, 0.8, 0.15][season];
+    // unused paths slowly grow over
+    for (let i = 0; i < this.traffic.length; i++) {
+      const t = this.traffic[i];
+      if (t && random() < 0.03) { this.traffic[i] = t - 1; if (t === ROAD) this.dirty.add(i); }
+    }
     const N = this.size * this.size;
     for (let i = 0; i < N; i++) {
       const r = this.res[i];
@@ -286,6 +293,11 @@ export class World {
       this.resAmt[i] = Math.min(max, before + days * rate);
       if (Math.floor(before) !== Math.floor(this.resAmt[i]) || this.resAmt[i] === max) this.dirty.add(i);
     }
+  }
+
+  tread(i) {
+    const t = this.traffic[i];
+    if (t < 255 && this.h[i] >= WATER_LEVEL) { this.traffic[i] = t + 1; if (t + 1 === ROAD) this.dirty.add(i); }
   }
 
   take(i, amount) {
@@ -389,6 +401,7 @@ export class World {
       res: Array.from(this.res),
       fish: Array.from(this.fish, (v) => Math.round(v * 10) / 10),
       explored: b64(this.explored),
+      traffic: b64(this.traffic),
       landmasses: this.landmasses.map((l) => ({ name: l.name, discovered: l.discovered })),
     };
   }
@@ -399,6 +412,7 @@ export class World {
     w.resAmt.set(o.resAmt);
     w.fish.set(o.fish);
     w.explored.set(unb64(o.explored, w.explored.length));
+    if (o.traffic) w.traffic.set(unb64(o.traffic, w.traffic.length));
     o.landmasses.forEach((l, k) => { if (w.landmasses[k]) Object.assign(w.landmasses[k], l); });
     return w;
   }

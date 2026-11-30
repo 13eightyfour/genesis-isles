@@ -105,6 +105,21 @@ export function thinkThought(a, sim) {
   const home = sim.settlementOf(a);
   if (home && home.raidedAt && sim.time - home.raidedAt < 3600 * 4) add(4, P(['They came and took our food. We will remember.', 'I barely slept, listening for raiders.']));
 
+  if (home) {
+    const wars = sim.society.warsOf(home.id);
+    if (wars.length) {
+      const foe = sim.settlementById.get(sim.society.enemyOf(wars[0], home.id));
+      add(3, P([`Will this war with ${foe?.name || 'them'} ever end?`, `They say ${foe?.name || 'the enemy'} will come at night.`, a.role === 'warrior' ? 'My spear arm is ready.' : 'I hope my family is spared.']));
+    }
+    if (home.activeFestival) add(4, P([`The ${home.activeFestival}! Music everywhere.`, 'Dancing until my legs ache.', 'Everyone looks so happy tonight.']));
+    if ((home.pollution || 0) > 0.35) add(2.5, P(['The air tastes of smoke.', 'The works never sleep, and neither does my cough.', 'I remember when the sky here was blue.']));
+    if (home.policy?.food === 'hoard' && a.factionId !== home.hoardFaction) add(3.5, P(['They eat while we go hungry.', 'The stores are locked to people like me.']));
+    if (home.policy?.food === 'ration') add(1.5, 'An equal share for everyone. Small, but fair.');
+    if (home.tributeTo) add(2, P(['Half of what we make goes to our conquerors.', 'One day we will be free again.']));
+  }
+  ROLE_LINES.warrior ||= ['Shield up, eyes open.', 'I train so others need not fight.'];
+  ROLE_LINES.miner ||= ['The deeper we dig, the warmer it gets.', 'Something glitters in this rock.'];
+  ROLE_LINES.herder ||= ['The little one was born this morning.', 'They know my voice now.'];
   const rl = ROLE_LINES[a.role];
   if (rl) add(2, P(rl));
   if (a.lifeGoal) add(1.5, `My dream: ${a.lifeGoal.text.toLowerCase()}.`);

@@ -100,6 +100,15 @@ function design(type, style, dna, tier) {
       for (const [x, z, r] of [[0, -0.42, 0], [0, 0.42, 0], [-0.42, 0, Math.PI / 2], [0.42, 0, Math.PI / 2]]) { b.push(colored(G.box(0.88, 0.03, 0.03), C.wood, M(x, 0.16, z, 0, r, 0))); b.push(colored(G.box(0.88, 0.03, 0.03), C.wood, M(x, 0.08, z, 0, r, 0))); }
       for (const [x, z] of [[-0.15, 0.05], [0.18, -0.12]]) { b.push(colored(G.box(0.18, 0.12, 0.12), 0xf4f1ea, M(x, 0.12, z))); b.push(colored(G.box(0.07, 0.07, 0.07), 0x3a3030, M(x + 0.11, 0.15, z))); }
       break;
+    case 'mine':
+      // a tunnel into the hillside, rails and a little ore cart
+      b.push(colored(G.dodeca(0.38), C.dstone, M(0, 0.18, -0.12, 0.2, 0.4, 0, 1.2, 0.8, 1)));
+      b.push(colored(G.box(0.3, 0.3, 0.06), C.wood, M(0, 0.15, 0.22)), colored(G.box(0.2, 0.22, 0.07), 0x1e1a24, M(0, 0.12, 0.23)));
+      b.push(colored(G.box(0.36, 0.05, 0.08), C.wood, M(0, 0.31, 0.22)));
+      for (const x of [-0.05, 0.05]) b.push(colored(G.box(0.012, 0.012, 0.4), C.metal, M(x, 0.01, 0.42)));
+      b.push(colored(G.box(0.12, 0.07, 0.1), 0x6e6a66, M(0, 0.06, 0.48)), colored(G.sphere(0.03, 5, 4), 0xe0a030, M(0, 0.1, 0.48)));
+      g.push(colored(G.box(0.04, 0.05, 0.04), C.glow, M(0.13, 0.25, 0.27)));
+      break;
     case 'workshop':
       for (const [x, z] of [[-0.3, -0.25], [0.3, -0.25], [-0.3, 0.25], [0.3, 0.25]]) b.push(colored(G.box(0.05, 0.42, 0.05), C.dark, M(x, 0.21, z)));
       b.push(colored(G.box(0.72, 0.04, 0.62), C.red, M(0, 0.45, 0, 0.15, 0, 0)), colored(G.box(0.4, 0.06, 0.2), C.wood, M(-0.05, 0.2, 0)), colored(G.box(0.12, 0.12, 0.08), 0x444b55, M(0.2, 0.08, 0.1)));
@@ -171,7 +180,7 @@ function design(type, style, dna, tier) {
 const SIZE = {
   home: [1.35, 1.6], granary: [1.35, 1.6], shrine: [1.3, 1.5], workshop: [1.35, 1.55], forge: [1.35, 1.55], library: [1.3, 1.55],
   market: [1.3, 1.45], temple: [1.15, 1.45], university: [1.15, 1.45], factory: [1.1, 1.4], powerplant: [1.2, 1.5], lab: [1.15, 1.45],
-  launchpad: [1.15, 1.6], spaceport: [1.05, 1.4], campfire: [1.25, 1.25], farm: [1, 0.75], pen: [1.05, 1.3], dock: [1, 1.2],
+  launchpad: [1.15, 1.6], spaceport: [1.05, 1.4], mine: [1.2, 1.3], campfire: [1.25, 1.25], farm: [1, 0.75], pen: [1.05, 1.3], dock: [1, 1.2],
 };
 export function buildingSize(type) { return SIZE[type] || [1.3, 1.5]; }
 

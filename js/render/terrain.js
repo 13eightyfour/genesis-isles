@@ -1,7 +1,7 @@
 // Terraced island terrain, toon water with animated foam, vegetation and fog of war.
 import * as THREE from 'three';
 import { WATER_LEVEL, STEP_HEIGHT } from '../sim/constants.js';
-import { BIOME, RES, RES_MAX } from '../sim/world.js';
+import { BIOME, RES, RES_MAX, ROAD } from '../sim/world.js';
 import { toon, colored, merge, M, G } from './toon.js';
 
 export const WATER_Y = 0.14;
@@ -180,7 +180,7 @@ export class Terrain {
     const k = this.decorIdx.get(i);
     if (k === undefined) return;
     const w = this.world;
-    const show = w.explored[i] && !w.building[i] && w.res[i] === RES.NONE;
+    const show = w.explored[i] && !w.building[i] && w.res[i] === RES.NONE && w.traffic[i] < ROAD;
     if (!show) { this.tufts.setMatrixAt(k, ZERO); this.flowers.setMatrixAt(k, ZERO); return; }
     const x = i % this.S, y = Math.floor(i / this.S);
     const h1 = hash(i + 21), h2 = hash(i + 31), h3 = hash(i + 41);
@@ -225,6 +225,11 @@ export class Terrain {
     } else if (season === 2 && (b === BIOME.FOREST || b === BIOME.GRASS || b === BIOME.HILLS)) {
       _c.lerp(new THREE.Color(0xd9b04a), 0.28);
     } else if (season === 1 && b === BIOME.GRASS) _c.lerp(new THREE.Color(0xa8e05a), 0.15);
+    // well-trodden ground becomes a road: dirt, then cobbles, then paving
+    if (w.traffic[i] >= ROAD) {
+      const t = this.sim.lv('tools');
+      _c.lerp(new THREE.Color(t >= 5 ? 0x70747e : t >= 3 ? 0xbfb19c : 0xc9a46b), 0.85);
+    }
     // gentle checker variation
     const v = 0.94 + hv * 0.08 + (((i % this.S) + Math.floor(i / this.S)) % 2) * 0.025;
     _c.multiplyScalar(v);

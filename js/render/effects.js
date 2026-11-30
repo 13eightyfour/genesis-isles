@@ -56,7 +56,60 @@ export class Effects {
     }
   }
 
+  // festival bunting and lanterns around a settlement's heart
+  decor(s) {
+    const w = this.sim.world, S = this.S;
+    const fire = this.sim.buildings.find((b) => b.type === 'campfire' && b.settlementId === s.id);
+    const cx = (fire ? fire.x : s.x), cy = (fire ? fire.y : s.y);
+    const y0 = topY(w.h[w.idx(cx, cy)]);
+    const parts = [];
+    const n = 6, r = 1.6;
+    const cols = [0xff6b8b, 0xffd65a, 0x6bd0ff, 0x9bff7a, 0xc89bff, 0xffa65a];
+    for (let k = 0; k < n; k++) {
+      const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2;
+      const x0 = Math.cos(a0) * r, z0 = Math.sin(a0) * r, x1 = Math.cos(a1) * r, z1 = Math.sin(a1) * r;
+      parts.push(colored(new THREE.CylinderGeometry(0.015, 0.015, 0.7, 5), 0x8a5a33, M(x0, 0.35, z0)));
+      for (let f = 1; f < 6; f++) {
+        const t = f / 6, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, sag = Math.sin(t * Math.PI) * 0.12;
+        parts.push(colored(new THREE.ConeGeometry(0.035, 0.07, 3), cols[(k + f) % cols.length], M(x, 0.66 - sag, z, Math.PI, Math.atan2(x1 - x0, z1 - z0), 0)));
+      }
+      parts.push(colored(new THREE.SphereGeometry(0.05, 8, 6), 0xffe9a0, M(x0, 0.74, z0)));
+    }
+    const mesh = new THREE.Mesh(merge(parts), new THREE.MeshToonMaterial({ vertexColors: true, emissive: 0x332211 }));
+    mesh.position.set(cx - S / 2 + 0.5, y0, cy - S / 2 + 0.5);
+    return mesh;
+  }
+
+  society(dt, time) {
+    const sim = this.sim, S = this.S, w = sim.world;
+    this.festDecor ||= new Map();
+    for (const s of sim.settlements) {
+      const on = !!s.activeFestival;
+      let d = this.festDecor.get(s.id);
+      if (on && !d) { d = this.decor(s); this.group.add(d); this.festDecor.set(s.id, d); }
+      else if (!on && d) { this.group.remove(d); d.geometry.dispose(); this.festDecor.delete(s.id); d = null; }
+      if (d && Math.random() < dt * 6) {
+        const p = d.position;
+        this.spawn(this.sparkTex, p.x + (Math.random() - 0.5) * 3, p.y + 0.9, p.z + (Math.random() - 0.5) * 3, { vy: -0.3, vx: (Math.random() - 0.5) * 0.4, size: 0.09, life: 2.2, grow: 0, additive: true, opacity: 1, color: [0xff6b8b, 0xffd65a, 0x6bd0ff, 0x9bff7a][Math.floor(Math.random() * 4)] });
+      }
+      // smog over polluted towns
+      const pol = s.pollution || 0;
+      if (pol > 0.15 && Math.random() < dt * pol * 4) {
+        const y0 = topY(w.h[w.idx(s.x, s.y)]);
+        this.spawn(this.puffTex, s.x - S / 2 + (Math.random() - 0.5) * 8, y0 + 1.2 + Math.random(), s.y - S / 2 + (Math.random() - 0.5) * 8, { vy: 0.05, vx: 0.1, size: 1.4 + pol * 2, grow: 0.15, life: 6, opacity: 0.25 + pol * 0.35, color: 0x8a8478 });
+      }
+    }
+    for (const [id, d] of this.festDecor) if (!sim.settlementById.get(id)) { this.group.remove(d); this.festDecor.delete(id); }
+    // dust over battles
+    for (const a of sim.agents) {
+      if (!(a.action && a.action.type === 'skirmish' && a.action.phase === 'work') || Math.random() > dt * 1.5) continue;
+      const y0 = topY(w.h[w.tileOf(a.x, a.y)]);
+      this.spawn(this.puffTex, a.x - S / 2 + (Math.random() - 0.5) * 0.4, y0 + 0.1, a.y - S / 2 + (Math.random() - 0.5) * 0.4, { vy: 0.2, vx: (Math.random() - 0.5) * 0.3, size: 0.35, grow: 0.5, life: 1.6, opacity: 0.5, color: 0xd8c6a0 });
+    }
+  }
+
   update(dt, time) {
+    this.society(dt, time);
     // chimney smoke
     this.smokeT -= dt;
     if (this.smokeT <= 0) {

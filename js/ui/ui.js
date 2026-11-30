@@ -56,7 +56,7 @@ export class UI {
     </div>
     <div id="right" class="panel side hidden"><button class="close" id="closeInspect">✕</button><div id="inspect"></div></div>
     <div id="chronicle" class="panel">
-      <div class="tabs" id="chronTabs">${['all', 'tech', 'faction', 'life', 'conflict', 'explore'].map((t) => `<button data-f="${t}">${{ all: 'All', tech: 'Discoveries', faction: 'Factions', life: 'Life', conflict: 'Conflict', explore: 'Explore & Contact' }[t]}</button>`).join('')}</div>
+      <div class="tabs" id="chronTabs">${['all', 'tech', 'faction', 'society', 'life', 'conflict', 'explore'].map((t) => `<button data-f="${t}">${{ all: 'All', tech: 'Discoveries', faction: 'Factions', society: 'Society', life: 'Life', conflict: 'War', explore: 'Explore & Contact' }[t]}</button>`).join('')}</div>
       <div id="chronList"></div>
     </div>
     <div id="toolbar" class="panel">
@@ -219,11 +219,41 @@ export class UI {
     $('#settlements').innerHTML = sim.settlements.map((x) => {
       const m = (sim.members.get(x.id) || []).length;
       const f = sim.factions.get(x.factionId);
-      return `<div class="item" data-settlement="${x.id}"><span>${x.capital ? '⭐ ' : ''}${esc(x.name)}</span><span>${f ? `<i class="dot" style="background:${f.color}"></i>` : ''}👥 ${m}</span></div>`;
+      const icons = (sim.society.warsOf(x.id).length ? '⚔️' : '') + (x.activeFestival ? '🎉' : '') + ((x.pollution || 0) > 0.3 ? '🏭' : '') + (x.tributeTo ? '⛓️' : '') + (x.policy?.food === 'hoard' ? '🔒' : '');
+      return `<div class="item" data-settlement="${x.id}" title="${esc(this.settlementTip(x))}"><span>${x.capital ? '⭐ ' : ''}${esc(x.name)} ${icons}</span><span>${f ? `<i class="dot" style="background:${f.color}"></i>` : ''}👥 ${m}</span></div>`;
     }).join('');
     this.renderInspector();
     this.renderChronicle();
     if (this.r.mode === 'universe' && !$('#starInfo').classList.contains('hidden') && Math.random() < 0.1) this.showStar(null);
+  }
+
+  societyHTML() {
+    const sim = this.sim, S = sim.society;
+    const name = (id) => esc(sim.settlementById.get(id)?.name || 'a lost town');
+    const wars = S.wars.slice().reverse().slice(0, 10);
+    let h = '';
+    if (wars.length) h += `<h3>Wars</h3>` + wars.map((w) => `<div class="row"><span>${w.ended ? '🕊️' : '⚔️'} ${name(w.a)} vs ${name(w.b)} <span class="dim small">— ${esc(w.cause)}</span></span><span class="small">${w.battles} battles · ${(w.losses[w.a] || 0) + (w.losses[w.b] || 0)} fallen${w.ended ? ` · ${esc(w.outcome || '')}` : ''}</span></div>`).join('');
+    if (S.alliances.length) h += `<h3>Alliances</h3>` + S.alliances.map((x) => `<div class="row"><span>🤝 ${name(x.a)} & ${name(x.b)}</span><span class="small dim">since year ${Math.floor(x.since / DAY / 4) + 1}</span></div>`).join('');
+    const pol = sim.settlements.filter((x) => x.policy && Object.values(x.policy).some(Boolean) || x.festivals?.length);
+    if (pol.length) h += `<h3>How each town lives</h3>` + pol.map((x) => `<div class="fcard"><b>${esc(x.name)}</b><div class="small" style="white-space:pre-line">${esc(this.settlementTip(x))}</div></div>`).join('');
+    return h;
+  }
+
+  settlementTip(x) {
+    const sim = this.sim, out = [];
+    const P = x.policy || {};
+    for (const w of sim.society.warsOf(x.id)) out.push(`At war with ${sim.settlementById.get(sim.society.enemyOf(w, x.id))?.name}`);
+    if (P.food === 'hoard') out.push('Stores reserved for the rulers\' own');
+    if (P.food === 'ration') out.push('Food rationed equally');
+    if (P.conscript) out.push('Everyone able is forced to fight');
+    if (P.industry === 'expand') out.push('Works run day and night');
+    if (P.industry === 'restrict') out.push('Works slowed for the land');
+    if (P.forest === 'clear') out.push('Forests being felled');
+    if (P.forest === 'plant') out.push('Groves being planted');
+    if (x.tributeTo) out.push(`Pays tribute to ${sim.settlementById.get(x.tributeTo)?.name}`);
+    if ((x.pollution || 0) > 0.05) out.push(`Smoke: ${Math.round(x.pollution * 100)}%`);
+    for (const f of x.festivals || []) out.push(`Celebrates the ${f.name}`);
+    return out.join('\n') || x.name;
   }
 
   bar(v, color, label = '') {
@@ -323,7 +353,7 @@ export class UI {
     if (n === this.lastChron) return;
     this.lastChron = n;
     const f = this.chronFilter;
-    const items = sim.chronicle.filter((c) => f === 'all' || c.type === f || (f === 'tech' && c.type === 'era') || (f === 'life' && (c.type === 'death' || c.type === 'milestone')) || (f === 'explore' && (c.type === 'space' || c.type === 'contact'))).slice(-120).reverse();
+    const items = sim.chronicle.filter((c) => f === 'all' || c.type === f || (f === 'tech' && c.type === 'era') || (f === 'life' && (c.type === 'death' || c.type === 'milestone')) || (f === 'explore' && (c.type === 'space' || c.type === 'contact')) || (f === 'conflict' && c.type === 'war') || (f === 'society' && (c.type === 'moral' || c.type === 'festival'))).slice(-120).reverse();
     $('#chronList').innerHTML = items.map((c) => {
       const d = Math.floor(c.t / DAY);
       return `<div class="entry ${c.type}"><span class="when">Y${Math.floor(d / 4) + 1} D${d + 1}</span>${esc(c.text)}</div>`;
@@ -335,7 +365,7 @@ export class UI {
     if (this.seenChron > sim.chronicle.length) this.seenChron = sim.chronicle.length;
     for (; this.seenChron < sim.chronicle.length; this.seenChron++) {
       const c = sim.chronicle[this.seenChron];
-      if (['era', 'tech', 'faction', 'conflict', 'space', 'contact'].includes(c.type) || (c.type === 'explore' && /settlers|land/.test(c.text))) this.toast(c.text, c.type);
+      if (['era', 'tech', 'faction', 'conflict', 'space', 'contact', 'war', 'moral', 'festival'].includes(c.type) || (c.type === 'explore' && /settlers|land/.test(c.text))) this.toast(c.text, c.type);
     }
   }
 
@@ -435,6 +465,7 @@ export class UI {
           <ul>${f.creed.tenets.map((t) => `<li>“${esc(t)}”</li>`).join('')}</ul>
           ${sim.settlements.filter((s) => s.factionId === f.id).map((s) => `<span class="chip">rules ${esc(s.name)}</span>`).join('')}
         </div>`).join('') : '<p>No one has yet gathered followers. Everyone still thinks for themselves alone.</p>'}
+        ${this.societyHTML()}
         ${tens.length ? `<h3>Tensions</h3>${tens.map(([k, v]) => { const [a, b] = k.split('-').map((x) => sim.settlementById.get(+x)); return a && b ? `<div class="row"><span>${esc(a.name)} ⚔ ${esc(b.name)}</span>${this.bar(v / 5, '#e05a5a')}</div>` : ''; }).join('')}` : ''}
         <div class="row"><span>Raids so far</span><span>${sim.stats.raids}</span></div><div class="row"><span>Schisms</span><span>${sim.stats.schisms}</span></div>`;
     } else if (this.modal === 'evolution') {

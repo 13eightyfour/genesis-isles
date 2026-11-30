@@ -21,7 +21,7 @@ export const DOMAINS = {
     levels: [
       { gloss: 'keeping a captured flame alive', fx: { unlock: ['campfire'], cook: 1.25, warmth: 2 } },
       { gloss: 'baking clay hard in the embers', fx: { unlock: ['granary'], spoil: 0.55 }, req: { fire: 1 } },
-      { gloss: 'coaxing liquid metal from glowing rock', fx: { ore: true, unlock: ['forge'] }, req: { tools: 2, shelter: 2 } },
+      { gloss: 'coaxing liquid metal from glowing rock', fx: { ore: true, unlock: ['forge', 'mine'] }, req: { tools: 2, shelter: 2 } },
       { gloss: 'harnessing the push of boiling water', fx: { gather: 1.3, build: 1.2, unlock: ['factory'] }, req: { tools: 4, mind: 3 } },
       { gloss: 'leading invisible current through wires', fx: { research: 1.2, unlock: ['powerplant'] }, req: { tools: 5, mind: 4 } },
       { gloss: 'forcing the smallest particles to fuse', fx: { build: 1.4, research: 1.15 }, req: { mind: 6, sky: 5 } },

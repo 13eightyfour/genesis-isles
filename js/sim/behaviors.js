@@ -1,6 +1,6 @@
 // Decision making (utility-ish priorities) and action execution for agents.
 import { DAY, ADULT_AGE, TODDLER_AGE } from './constants.js';
-import { RES } from './world.js';
+import { RES, ROAD } from './world.js';
 import { clamp, random, hypot } from './rng.js';
 import { DOMAINS } from './knowledge.js';
 
@@ -53,6 +53,11 @@ export function decideVisitor(a, sim) {
 
 export function decide(a, sim) {
   const n = a.needs;
+  // a battle interrupted still leaves its mark
+  if (a.doomed) {
+    if (a.doomed === 'killed') { a.doomed = null; return sim.killAgent(a, 'war'); }
+    a.doomed = null; a.health = Math.max(0.05, a.health - 0.55);
+  }
   const night = sim.isNight;
   let plan = null;
 
@@ -65,6 +70,10 @@ export function decide(a, sim) {
   if (!plan && n.food < 0.38) plan = planEat(a, sim);
   if (!plan && n.warmth < 0.3) plan = planWarm(a, sim);
   if (!plan && (n.energy < 0.12 || (night && n.energy < 0.8) || (a.sick > 0 && R() < 0.5))) plan = planSleep(a, sim);
+  if (!plan) {
+    const s = sim.settlementOf(a);
+    if (s && s.activeFestival && R() < 0.85) plan = planCelebrate(a, sim, s);
+  }
   if (!plan && a.isChild) plan = planChild(a, sim);
   if (!plan && a.isAdult) {
     if (a.partnerId && sim.tod > 0.6 && R() < 0.5) plan = planMate(a, sim);
@@ -117,10 +126,13 @@ function planEat(a, sim, casual = false) {
     return act('eat', a.x, a.y, 6, { fromCarry: true, urgent: !casual, icon: '🍖', label: 'Eating' });
   }
   const s = sim.settlementOf(a);
-  if (s && s.stock.food >= 1) {
+  const pop = s ? (sim.members.get(s.id) || []).length : 0;
+  const barred = s && s.policy && s.policy.food === 'hoard' && a.factionId !== s.hoardFaction && s.stock.food < pop * 1.5;
+  if (s && s.stock.food >= 1 && !barred) {
     const [x, y] = sim.stockPoint(s, a);
     return act('eat', x, y, 10, { urgent: !casual, icon: '🍖', label: 'Eating a meal' });
   }
+  if (barred && !casual && a.thoughts[0]?.text !== 'The stores are locked to people like me.') a.addThought(sim, 'The stores are locked to people like me.');
   if (casual) return null;
   const w = sim.world;
   const i = w.findNearest(a.x, a.y, 30, (k) => FOOD_RES(w.res[k]) && w.resAmt[k] >= 1 && w.explored[k] && sameLand(sim, a, k));
@@ -386,6 +398,50 @@ function planLaunch(a, sim) {
   return act('launch', x, y, 60, { bid: pad.id, icon: '🚀', label: 'Preparing for launch' });
 }
 
+function planCelebrate(a, sim, s) {
+  const f = sim.society.festivalOf(s);
+  if (!f) return null;
+  const fire = sim.nearestBuilding(a, 'campfire');
+  const cx = fire && fire.settlementId === s.id ? fire.x : s.x, cy = fire && fire.settlementId === s.id ? fire.y : s.y;
+  const ang = R() * Math.PI * 2, d = 0.8 + R() * 1.8;
+  const tx = cx + 0.5 + Math.cos(ang) * d, ty = cy + 0.5 + Math.sin(ang) * d;
+  if (!sim.world.isLand(Math.floor(tx), Math.floor(ty))) return null;
+  return act('celebrate', tx, ty, 60 + R() * 60, { icon: f.icon, label: `Celebrating the ${f.name}` });
+}
+
+function planWarrior(a, sim) {
+  const s = sim.settlementOf(a);
+  if (!s) return null;
+  const wars = sim.society.warsOf(s.id);
+  if (wars.length) {
+    // stand watch on the side facing the enemy
+    const foe = sim.settlementById.get(sim.society.enemyOf(wars[0], s.id));
+    if (foe) {
+      const d = hypot(foe.x - s.x, foe.y - s.y) || 1;
+      const tx = s.x + 0.5 + (foe.x - s.x) / d * 4 + (R() - 0.5) * 2, ty = s.y + 0.5 + (foe.y - s.y) / d * 4 + (R() - 0.5) * 2;
+      if (sim.world.isLand(Math.floor(tx), Math.floor(ty)) && sameLand(sim, a, sim.world.tileOf(tx, ty))) return act('guard', tx, ty, 150, { icon: '🛡️', label: `Standing watch against ${foe.name}` });
+    }
+  }
+  const [x, y] = near(sim, s.x, s.y, 2.5);
+  return act('drill', x, y, 120, { icon: '🥋', label: 'Training to fight' });
+}
+
+function planMine(a, sim) {
+  const s = sim.settlementOf(a);
+  const b = s && sim.nearestBuildingOf(s, ['mine'], a);
+  if (!b) return null;
+  const [x, y] = near(sim, b.x, b.y, 0.5);
+  return act('mine', x, y, 110, { bid: b.id, icon: '⛏️', label: 'Working the mine' });
+}
+
+function planHerd(a, sim) {
+  const s = sim.settlementOf(a);
+  const b = s && sim.nearestBuildingOf(s, ['pen'], a);
+  if (!b) return null;
+  const [x, y] = near(sim, b.x, b.y, 0.55);
+  return act('herd', x, y, 100, { bid: b.id, icon: '🐑', label: 'Tending the herd' });
+}
+
 function planLabor(a, sim) {
   const s = sim.settlementOf(a);
   if (!s) return null;
@@ -415,6 +471,9 @@ function planWork(a, sim) {
     case 'healer': p = planHeal(a, sim) || planResearch(a, sim); break;
     case 'explorer': p = planExplore(a, sim) || planResearch(a, sim); break;
     case 'voyager': p = planLaunch(a, sim) || planResearch(a, sim); break;
+    case 'warrior': p = planWarrior(a, sim); break;
+    case 'miner': p = planMine(a, sim) || planLabor(a, sim); break;
+    case 'herder': p = planHerd(a, sim) || planGather(a, sim, 'food'); break;
   }
   return p || planGather(a, sim, 'food') || planResearch(a, sim);
 }
@@ -464,6 +523,7 @@ function moveToward(a, sim, tx0, ty0, dt, sail) {
   if (dist < 0.12) { a.moving = false; return 'arrived'; }
   const onWater = w.h[w.tileOf(a.x, a.y)] < 3;
   let speed = (0.75 + a.genes.vigor * 0.5) * sim.speedMult;
+  if (w.traffic[w.tileOf(a.x, a.y)] >= ROAD) speed *= 1.25; // well-trodden paths become roads
   if (a.age < ADULT_AGE) speed *= 0.65 + 0.35 * a.age / ADULT_AGE;
   if (a.age > a.lifespan * 0.85) speed *= 0.75;
   if (a.sick > 0) speed *= 0.6;
@@ -506,6 +566,7 @@ function moveToward(a, sim, tx0, ty0, dt, sail) {
     }
     a.dir = Math.atan2(ux, uy);
     a.x = nx; a.y = ny;
+    if (R() < 0.03) w.tread(w.tileOf(nx, ny));
   }
   act.travel = (act.travel || 0) + dt;
   // no progress (circling a bay)? plan a real route
@@ -649,7 +710,7 @@ function tick(a, sim, ac, dt) {
       const b = sim.buildingById.get(ac.bid);
       if (!b) { ac.elapsed = ac.time; break; }
       const sf = [1, 1.25, 0.9, 0.12][sim.season];
-      b.growth += dt / (DAY * 0.16) * sf * (0.75 + a.skill('farm') * 0.5);
+      b.growth += dt / (DAY * 0.16) * sf * (0.75 + a.skill('farm') * 0.5) * (1 - 0.5 * (sim.settlementOf(a)?.pollution || 0));
       sim.addInsight(a, 'growing', dt * 0.0004);
       a.practice('farm', dt);
       n.purpose += dt / (DAY * 0.25);
@@ -711,7 +772,8 @@ function finish(a, sim, ac) {
   switch (ac.type) {
     case 'eat': {
       let units = 0;
-      const want = Math.min(2, Math.ceil((1 - n.food) / (MEAL * sim.cookMult)));
+      const s0 = sim.settlementOf(a);
+      const want = Math.min(s0 && s0.policy && s0.policy.food === 'ration' ? 1 : 2, Math.ceil((1 - n.food) / (MEAL * sim.cookMult)));
       if (ac.fromCarry && a.carry && a.carry.type === 'food') {
         units = Math.min(want, a.carry.amount);
         a.carry.amount -= units;
@@ -842,6 +904,33 @@ function finish(a, sim, ac) {
       break;
     }
     case 'launch': sim.launchCrew(a); break;
+    case 'skirmish':
+      if (a.doomed === 'killed') { a.doomed = null; sim.killAgent(a, 'war'); return; }
+      if (a.doomed === 'wounded') { a.doomed = null; a.health = Math.max(0.05, a.health - 0.55); a.say('🤕', 40); a.addThought(sim, 'I survived the battle, barely.'); }
+      else { a.addThought(sim, 'We fought. I am still standing.'); a.practice('fight', DAY * 0.1); }
+      break;
+    case 'drill': a.practice('fight', DAY * 0.03); n.purpose += 0.05; break;
+    case 'guard': n.purpose += 0.05; break;
+    case 'mine': {
+      const s = sim.settlementOf(a);
+      if (s) { sim.deposit(s, 'stone', 3 * sim.gatherMult); if (sim.fx.ore) sim.deposit(s, 'ore', 1.5 * sim.gatherMult); }
+      sim.addInsight(a, 'tools', 0.03); sim.addInsight(a, 'fire', 0.01);
+      a.practice('labor', DAY * 0.03);
+      break;
+    }
+    case 'herd': {
+      const b = sim.buildingById.get(ac.bid);
+      if (b) b.lastTended = sim.time;
+      sim.addInsight(a, 'growing', 0.03);
+      a.practice('herd', DAY * 0.03);
+      n.purpose += 0.08;
+      break;
+    }
+    case 'celebrate':
+      n.social = Math.min(1, n.social + 0.5); n.purpose = Math.min(1, n.purpose + 0.25);
+      sim.addInsight(a, 'society', 0.02);
+      if (R() < 0.1) a.addThought(sim, `What a celebration! ${sim.settlementOf(a)?.activeFestival || ''}`.trim());
+      break;
     case 'raid': if (a.carry) deliverNext(a, sim); break;
     case 'play': n.social = Math.min(1, n.social + 0.4); n.purpose += 0.1; break;
     case 'follow': n.social = Math.min(1, n.social + 0.2); break;

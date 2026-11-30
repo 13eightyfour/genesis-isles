@@ -20,7 +20,7 @@ while (sim.day < days && !sim.extinct) {
   }
   for (; lastLog < sim.chronicle.length; lastLog++) {
     const c = sim.chronicle[lastLog];
-    if (['era', 'milestone', 'space', 'faction', 'conflict', 'tech'].includes(c.type) || (c.type === 'explore' && /settlers/.test(c.text))) console.log(`   [d${Math.floor(c.t / DAY)}] ${c.text}`);
+    if (['era', 'milestone', 'space', 'faction', 'conflict', 'war', 'moral', 'festival'].includes(c.type) || (c.type === 'explore' && /settlers/.test(c.text))) console.log(`   [d${Math.floor(c.t / DAY)}] ${c.text}`);
   }
 }
 console.log('deaths', sim.stats.causes, 'births', sim.stats.births, 'maxGen', sim.stats.maxGeneration, 'raids', sim.stats.raids, 'schisms', sim.stats.schisms);

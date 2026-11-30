@@ -17,11 +17,12 @@ export const IDEAL_LABELS = {
 };
 export const NEEDS = ['food', 'water', 'energy', 'warmth', 'social', 'purpose'];
 
-export const ROLES = ['forager', 'hunter', 'fisher', 'farmer', 'laborer', 'builder', 'scholar', 'maker', 'speaker', 'healer', 'explorer', 'voyager'];
+export const ROLES = ['forager', 'hunter', 'fisher', 'farmer', 'laborer', 'builder', 'scholar', 'maker', 'speaker', 'healer', 'explorer', 'voyager', 'warrior', 'miner', 'herder'];
 // Plain functional titles: what someone does, not what history called it.
 const TITLES = {
   forager: 'Gatherer', hunter: 'Hunter', fisher: 'Fisher', farmer: 'Grower', laborer: 'Hauler', builder: 'Builder',
   scholar: 'Thinker', maker: 'Maker', speaker: 'Speaker', healer: 'Healer', explorer: 'Explorer', voyager: 'Voyager',
+  warrior: 'Warrior', miner: 'Miner', herder: 'Herder',
 };
 export function roleTitle(role, era, age) {
   if (age < TODDLER_AGE) return 'Infant';
@@ -287,7 +288,7 @@ export class Agent {
     if (this.age < 2 && random() < 0.06 * sim.childRisk * (1.4 - this.genes.constitution) * (1 + this.inbred * 5) * yrs) {
       return sim.killAgent(this, 'infant illness');
     }
-    if (this.sick <= 0 && random() < 0.18 * sim.diseaseMult * (1.5 - this.genes.constitution) * sim.crowding(this) * yrs) {
+    if (this.sick <= 0 && random() < 0.18 * sim.diseaseMult * (1.5 - this.genes.constitution) * sim.crowding(this) * (1 + (sim.settlementOf(this)?.pollution || 0)) * yrs) {
       this.sick = DAY * (0.5 + random());
       this.say('🤒', 60);
     }
