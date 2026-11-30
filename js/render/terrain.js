@@ -117,6 +117,22 @@ export class Terrain {
         colored(G.ico(0.06, 0), 0xf0b030, M(0.18, 0.2, 0.1)), colored(G.ico(0.05, 0), 0xf0b030, M(-0.12, 0.26, -0.1)), colored(G.ico(0.05, 0), 0xe58a28, M(0.02, 0.32, 0.15))]),
     };
     const vegMat = toon(0xffffff, { vertexColors: true });
+    // gentle wind: everything leans a little more the higher it is
+    this.windTime = { value: 0 };
+    vegMat.onBeforeCompile = (sh) => {
+      sh.uniforms.windTime = this.windTime;
+      sh.vertexShader = 'uniform float windTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec2 wp = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
+        #else
+          vec2 wp = vec2(0.0);
+        #endif
+        float sway = max(0.0, position.y) * 0.07;
+        transformed.x += sin(windTime * 1.3 + wp.x * 0.7 + wp.y * 0.3) * sway;
+        transformed.z += cos(windTime * 1.1 + wp.y * 0.6) * sway * 0.6;`);
+    };
+    vegMat.customProgramCacheKey = () => 'veg-wind';
+    this.vegMat = vegMat;
     for (const [type, geo] of Object.entries(defs)) {
       const tiles = [];
       for (let i = 0; i < N; i++) if (w.res[i] === +type) tiles.push(i);
@@ -140,13 +156,55 @@ export class Terrain {
     this.graveMesh.count = 0;
     this.group.add(this.graveMesh);
 
+    // decorations: grass tufts and flowers on open ground (purely visual, decided by tile hash)
+    this.decor = [];
+    for (const i of this.landTiles) {
+      const b = w.biome[i];
+      if (!(b === BIOME.GRASS || b === BIOME.FOREST || b === BIOME.TUNDRA || b === BIOME.HILLS)) continue;
+      const h = hash(i + 11);
+      if (h < 0.55) this.decor.push(i);
+    }
+    const tuftGeo = merge([0, 1, 2, 3].map((k) => colored(G.cone(0.025, 0.14 + k * 0.02, 4), k % 2 ? 0x6fcf4a : 0x58b83c, M((k - 1.5) * 0.035, 0.07, (k % 2) * 0.03, 0, 0, (k - 1.5) * 0.25))));
+    const flowerGeo = merge([colored(G.cyl(0.006, 0.006, 0.12, 4), 0x4f9a3a, M(0, 0.06, 0)), ...[0, 1, 2, 3, 4].map((k) => colored(G.sphere(0.03, 6, 4), 0xffffff, M(Math.cos(k * 1.256) * 0.032, 0.13, Math.sin(k * 1.256) * 0.032, 0, 0, 0, 1, 0.45, 1))), colored(G.sphere(0.022, 6, 4), 0xffe066, M(0, 0.135, 0))]);
+    // petals take the instance colour; keep stems green by painting them dark in vertex colour
+    this.tufts = new THREE.InstancedMesh(tuftGeo, vegMat, Math.max(1, this.decor.length));
+    this.flowers = new THREE.InstancedMesh(flowerGeo, toon(0xffffff, { vertexColors: true }), Math.max(1, this.decor.length));
+    this.flowers.material.onBeforeCompile = vegMat.onBeforeCompile;
+    this.flowers.material.customProgramCacheKey = () => 'veg-wind-flower';
+    this.decorIdx = new Map(this.decor.map((i, k) => [i, k]));
+    this.group.add(this.tufts, this.flowers);
     this.refreshAll();
+  }
+
+  updateDecor(i) {
+    const k = this.decorIdx.get(i);
+    if (k === undefined) return;
+    const w = this.world;
+    const show = w.explored[i] && !w.building[i] && w.res[i] === RES.NONE;
+    if (!show) { this.tufts.setMatrixAt(k, ZERO); this.flowers.setMatrixAt(k, ZERO); return; }
+    const x = i % this.S, y = Math.floor(i / this.S);
+    const h1 = hash(i + 21), h2 = hash(i + 31), h3 = hash(i + 41);
+    _p.set(this.wx(x) + (h1 - 0.5) * 0.7, topY(w.h[i]), this.wz(y) + (h2 - 0.5) * 0.7);
+    _q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), h3 * 6.28);
+    const sc = 0.8 + h3 * 0.5;
+    _s.set(sc, sc, sc);
+    _m.compose(_p, _q, _s);
+    this.tufts.setMatrixAt(k, _m);
+    const winter = this.sim.season === 3;
+    if (hash(i + 51) < 0.45 && !winter) {
+      _p.x += (h2 - 0.5) * 0.4; _p.z += (h1 - 0.5) * 0.4;
+      _m.compose(_p, _q, _s);
+      this.flowers.setMatrixAt(k, _m);
+      const hues = [0xff8fb8, 0xfff07a, 0xb79cff, 0xffffff, 0xff9f6b, 0x8fd3ff];
+      this.flowers.setColorAt(k, _c.setHex(hues[Math.floor(hash(i + 61) * hues.length)]));
+    } else this.flowers.setMatrixAt(k, ZERO);
   }
 
   refreshAll() {
     const w = this.world;
     for (const i of this.landTiles) this.updateTile(i);
     for (const t of Object.keys(this.veg)) for (const i of this.veg[t].tiles) this.updateVeg(+t, i);
+    if (this.decor) { for (const i of this.decor) this.updateDecor(i); this.decorDirty(); }
     this.cols.instanceMatrix.needsUpdate = this.caps.instanceMatrix.needsUpdate = true;
     if (this.cols.instanceColor) this.cols.instanceColor.needsUpdate = true;
     if (this.caps.instanceColor) this.caps.instanceColor.needsUpdate = true;
@@ -222,6 +280,11 @@ export class Terrain {
     }
   }
 
+  decorDirty() {
+    this.tufts.instanceMatrix.needsUpdate = this.flowers.instanceMatrix.needsUpdate = true;
+    if (this.flowers.instanceColor) this.flowers.instanceColor.needsUpdate = true;
+  }
+
   updateFog() {
     const w = this.world, d = this.fogTex.image.data;
     for (let i = 0; i < w.explored.length; i++) d[i * 4] = w.explored[i] ? 255 : 0;
@@ -231,16 +294,20 @@ export class Terrain {
   update(dt, light) {
     const w = this.world;
     this.waterMat.uniforms.time.value += dt;
+    this.windTime.value += dt;
     this.waterMat.uniforms.light.value.copy(light);
     if (this.season !== this.sim.season) {
       this.season = this.sim.season;
       for (const i of this.landTiles) if (w.explored[i]) this.caps.setColorAt(this.tileToInst[i], this.capColor(i));
       if (this.caps.instanceColor) this.caps.instanceColor.needsUpdate = true;
+      for (const i of this.decor) this.updateDecor(i);
+      this.decorDirty();
     }
     if (w.dirty.size) {
-      let tileChanged = false, vegChanged = new Set();
+      let tileChanged = false, decorChanged = false, vegChanged = new Set();
       for (const i of w.dirty) {
         if (this.tileToInst[i] >= 0) { this.updateTile(i); tileChanged = true; }
+        if (this.decorIdx.has(i)) { this.updateDecor(i); decorChanged = true; }
         for (const t of Object.keys(this.veg)) if (this.veg[t].map.has(i)) { this.updateVeg(+t, i); vegChanged.add(t); }
       }
       w.dirty.clear();
@@ -249,6 +316,7 @@ export class Terrain {
         if (this.cols.instanceColor) this.cols.instanceColor.needsUpdate = true;
         if (this.caps.instanceColor) this.caps.instanceColor.needsUpdate = true;
       }
+      if (decorChanged) this.decorDirty();
       for (const t of vegChanged) {
         this.veg[t].mesh.instanceMatrix.needsUpdate = true;
         if (+t === RES.BUSH) this.berries.instanceMatrix.needsUpdate = true;

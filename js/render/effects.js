@@ -43,7 +43,7 @@ export class Effects {
       const y = topY(w.h[w.tileOf(ev.x, ev.y)]);
       this.spawn(this.puffTex, ev.x - S / 2, y + 0.3, ev.y - S / 2, { vy: 0.35, size: 0.35, life: 2.5, opacity: 0.6, color: 0xcfd8ff });
     } else if (ev.type === 'launch') {
-      const y = topY(w.h[w.idx(ev.x, ev.y)]);
+      const y = topY(w.h[w.idx(ev.x, ev.y)]) + 0.1;
       const grp = new THREE.Group();
       grp.add(new THREE.Mesh(this.rocketGeo, this.rocketMat));
       const fl = new THREE.Mesh(this.flameGeo, this.flameMat);
@@ -65,7 +65,8 @@ export class Effects {
         if (Math.random() > 0.5) continue;
         const rec = this.buildings.meshes.get(b.id);
         if (!rec) continue;
-        const p = new THREE.Vector3(dx, dy, dz).applyEuler(rec.grp.rotation).add(rec.grp.position);
+        rec.inner.updateWorldMatrix(true, false);
+        const p = rec.inner.localToWorld(new THREE.Vector3(dx, dy, dz));
         this.spawn(this.puffTex, p.x, p.y, p.z, { vy: 0.35, vx: 0.08, size: 0.18, grow: 0.35, life: 3, opacity: 0.55, color: b.type === 'factory' ? 0xb0b0b8 : 0xf0f0f0 });
       }
     }

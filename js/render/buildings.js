@@ -38,21 +38,21 @@ function design(type, style) {
     case 'home':
       switch (style) {
         case 0:
-          b.push(colored(G.cyl(0.28, 0.31, 0.26, 9), 0xb98b55, M(0, 0.13, 0)), colored(G.cone(0.42, 0.42, 9), C.thatch, M(0, 0.46, 0)), colored(G.box(0.12, 0.16, 0.04), C.dark, M(0, 0.08, 0.29)));
+          b.push(colored(G.cyl(0.28, 0.31, 0.26, 9), 0xb98b55, M(0, 0.13, 0)), colored(G.cone(0.42, 0.42, 9), C.thatch, M(0, 0.46, 0)), colored(G.box(0.13, 0.22, 0.04), C.dark, M(0, 0.11, 0.29)));
           g.push(colored(G.box(0.06, 0.06, 0.02), C.glow, M(0.17, 0.16, 0.24)));
           break;
         case 1:
-          b.push(colored(G.box(0.6, 0.36, 0.5), C.stone, M(0, 0.18, 0)), prism(0.34, 0.3, 0.56, C.red, 0, 0.36, 0), colored(G.box(0.12, 0.18, 0.03), C.dark, M(0, 0.09, 0.26)));
+          b.push(colored(G.box(0.6, 0.36, 0.5), C.stone, M(0, 0.18, 0)), prism(0.34, 0.3, 0.56, C.red, 0, 0.36, 0), colored(G.box(0.13, 0.24, 0.03), C.dark, M(0, 0.12, 0.26)));
           g.push(colored(G.box(0.08, 0.08, 0.02), C.glow, M(0.18, 0.2, 0.26)), colored(G.box(0.08, 0.08, 0.02), C.glow, M(-0.18, 0.2, 0.26)));
           break;
         case 2:
           b.push(colored(G.box(0.66, 0.44, 0.56), C.cream, M(0, 0.22, 0)), prism(0.38, 0.3, 0.62, C.slate, 0, 0.44, 0), colored(G.box(0.08, 0.26, 0.08), C.dstone, M(0.2, 0.68, 0)));
           for (const x of [-0.33, 0.33]) b.push(colored(G.box(0.04, 0.44, 0.58), C.dark, M(x, 0.22, 0)));
-          b.push(colored(G.box(0.68, 0.04, 0.58), C.dark, M(0, 0.3, 0)), colored(G.box(0.12, 0.2, 0.03), C.dark, M(0, 0.1, 0.29)));
+          b.push(colored(G.box(0.68, 0.04, 0.58), C.dark, M(0, 0.3, 0)), colored(G.box(0.13, 0.25, 0.03), C.dark, M(0, 0.125, 0.29)));
           windows(g, 0.66, 0, 0.56, 1, 3, 0.2);
           break;
         case 3:
-          b.push(colored(G.box(0.56, 0.8, 0.56), 0xe8c9a0, M(0, 0.4, 0)), colored(G.cone(0.46, 0.4, 4), C.red, M(0, 1.0, 0, 0, Math.PI / 4, 0)), colored(G.box(0.12, 0.2, 0.03), C.dark, M(0, 0.1, 0.29)));
+          b.push(colored(G.box(0.56, 0.8, 0.56), 0xe8c9a0, M(0, 0.4, 0)), colored(G.cone(0.46, 0.4, 4), C.red, M(0, 1.0, 0, 0, Math.PI / 4, 0)), colored(G.box(0.14, 0.26, 0.03), C.dark, M(0, 0.13, 0.29)));
           windows(g, 0.56, 0.3, 0.56, 2, 2, 0.32);
           break;
         case 4:
@@ -71,7 +71,7 @@ function design(type, style) {
       }
       break;
     case 'granary':
-      b.push(colored(G.cyl(0.26, 0.28, 0.5, 10), C.cream, M(0, 0.25, 0)), colored(G.cone(0.34, 0.3, 10), C.red, M(0, 0.65, 0)), colored(G.box(0.12, 0.18, 0.03), C.dark, M(0, 0.09, 0.27)));
+      b.push(colored(G.cyl(0.26, 0.28, 0.5, 10), C.cream, M(0, 0.25, 0)), colored(G.cone(0.34, 0.3, 10), C.red, M(0, 0.65, 0)), colored(G.box(0.13, 0.24, 0.03), C.dark, M(0, 0.12, 0.27)));
       break;
     case 'shrine':
       for (let k = 0; k < 5; k++) b.push(colored(G.box(0.1, 0.42 + (k % 2) * 0.12, 0.08), C.dstone, M(Math.cos(k * 1.256) * 0.32, 0.22, Math.sin(k * 1.256) * 0.32, 0, -k * 1.256, 0)));
@@ -153,6 +153,15 @@ function design(type, style) {
   return mergeGroups([merge(b), merge(g)]);
 }
 
+// Building sizes relative to the people who use them: [horizontal, vertical].
+// Small buildings grow to fit their tile; big civic ones already fill it.
+const SIZE = {
+  home: [1.35, 1.6], granary: [1.35, 1.6], shrine: [1.3, 1.5], workshop: [1.35, 1.55], forge: [1.35, 1.55], library: [1.3, 1.55],
+  market: [1.3, 1.45], temple: [1.15, 1.45], university: [1.15, 1.45], factory: [1.1, 1.4], powerplant: [1.2, 1.5], lab: [1.15, 1.45],
+  launchpad: [1.15, 1.6], spaceport: [1.05, 1.4], campfire: [1.25, 1.25], farm: [1, 0.75], pen: [1.05, 1.3], dock: [1, 1.2],
+};
+export function buildingSize(type) { return SIZE[type] || [1.3, 1.5]; }
+
 export function rocketParts(x, y, z, s = 1) {
   return [
     colored(G.cyl(0.07 * s, 0.07 * s, 0.6 * s, 10), C.white, M(x, y + 0.3 * s, z)),
@@ -196,29 +205,33 @@ export class Buildings {
     mesh.receiveShadow = true;
     mesh.userData.bid = b.id;
     mesh.userData.pick = 'building';
-    grp.add(mesh);
+    const inner = new THREE.Group();
+    const [sh, sv] = buildingSize(b.type);
+    inner.scale.set(sh, sv, sh);
+    grp.add(inner);
+    inner.add(mesh);
     const out = new THREE.Mesh(geo, this.outline);
     out.userData.skipPick = true;
-    grp.add(out);
+    inner.add(out);
     const w = this.sim.world;
     grp.position.set(b.x - this.S / 2 + 0.5, topY(w.h[w.idx(b.x, b.y)]), b.y - this.S / 2 + 0.5);
     if (b.type === 'dock') grp.rotation.y = b.rot || 0;
     else grp.rotation.y = ((b.x * 7 + b.y * 13) % 4) * Math.PI / 2 * (b.type === 'home' || b.type === 'granary' || b.type === 'shrine' ? 1 : 0);
-    const rec = { grp, mesh, out, style: b.style, built: b.built, type: b.type };
+    const rec = { grp, inner, mesh, out, style: b.style, built: b.built, type: b.type };
     if (b.type === 'campfire') {
       rec.flame = new THREE.Mesh(this.flameGeo, this.flameMat);
       rec.flame.position.y = 0.04;
-      grp.add(rec.flame);
+      inner.add(rec.flame);
       rec.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
       rec.glow.scale.setScalar(2.2);
       rec.glow.position.y = 0.3;
-      grp.add(rec.glow);
+      inner.add(rec.glow);
     }
     if (b.type === 'farm') {
       rec.cropMat = this.cropMatBase.clone();
       rec.crops = new THREE.Mesh(this.cropGeo, rec.cropMat);
       rec.crops.castShadow = true;
-      grp.add(rec.crops);
+      inner.add(rec.crops);
     }
     this.group.add(grp);
     this.meshes.set(b.id, rec);

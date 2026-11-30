@@ -6,6 +6,7 @@ import { Entities } from './entities.js';
 import { Buildings } from './buildings.js';
 import { Effects } from './effects.js';
 import { UniverseView } from './universe.js';
+import { Ambient } from './ambient.js';
 
 const ELEV = THREE.MathUtils.degToRad(38);
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -22,7 +23,7 @@ export class Renderer {
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.gl.domElement);
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 500);
-    this.viewH = 16;
+    this.viewH = 11;
     this.yaw = Math.PI / 4;
     this.yawTarget = this.yaw;
     this.target = new THREE.Vector3();
@@ -60,6 +61,7 @@ export class Renderer {
     this.entities = new Entities(this.scene, sim);
     this.buildings = new Buildings(this.scene, sim);
     this.effects = new Effects(this.scene, sim, this.buildings);
+    this.ambient = new Ambient(this.scene, sim);
     this.universe = null;
     if (wasUniverse && keepCamera) this.setMode('universe');
     const s = sim.settlements[0];
@@ -258,9 +260,10 @@ export class Renderer {
     for (const ev of this.sim.events) this.effects.handle(ev);
     this.sim.events.length = 0;
     this.terrain.update(dt, this.lightCol);
-    this.entities.update(dt, this.time, this.selectedId, this.alpha ?? 1);
+    this.entities.update(dt, this.time, this.selectedId, this.alpha ?? 1, this.camera, this.viewH < 22);
     this.buildings.update(dt, this.time, this.night);
     this.effects.update(dt, this.time);
+    this.ambient.update(dt, this.time, this.target, this.night, this.viewH);
     this.gl.render(this.scene, this.camera);
   }
 }
