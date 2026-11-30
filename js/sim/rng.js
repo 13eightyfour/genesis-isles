@@ -10,7 +10,21 @@ export function mulberry32(seed) {
   };
 }
 
-export function gauss(rand = Math.random) {
+// ---------------------------------------------------------------------------
+// The simulation's own dice. Every world carries its own generator state, so
+// the server and every browser that start from the same saved world roll the
+// same numbers and see exactly the same history unfold.
+let _rs = 0x9e3779b9 >>> 0;
+export function random() {
+  _rs = (_rs + 0x6D2B79F5) | 0;
+  let t = Math.imul(_rs ^ (_rs >>> 15), 1 | _rs);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+export function getRandomState() { return _rs; }
+export function setRandomState(s) { _rs = s | 0; }
+
+export function gauss(rand = random) {
   let u = 0, v = 0;
   while (u === 0) u = rand();
   while (v === 0) v = rand();
@@ -19,8 +33,8 @@ export function gauss(rand = Math.random) {
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
-export const pick = (arr, rand = Math.random) => arr[Math.floor(rand() * arr.length)];
-export const chance = (p) => Math.random() < p;
+export const pick = (arr, rand = random) => arr[Math.floor(rand() * arr.length)];
+export const chance = (p) => random() < p;
 
 export function makeNoise2D(rand) {
   const p = Array.from({ length: 256 }, (_, i) => i);

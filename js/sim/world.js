@@ -1,7 +1,7 @@
 // The home world: an archipelago on a 96×96 grid with terraced heights, biomes,
 // resources, temperature and fog-of-war.
 import { MAP_SIZE, WATER_LEVEL, DAY } from './constants.js';
-import { mulberry32, makeNoise2D, fbm, clamp } from './rng.js';
+import { mulberry32, makeNoise2D, fbm, clamp, random } from './rng.js';
 import { makeIslandName } from './names.js';
 
 export const BIOME = { DEEP: 0, SEA: 1, SHALLOW: 2, BEACH: 3, GRASS: 4, FOREST: 5, HILLS: 6, MOUNTAIN: 7, SNOW: 8, DESERT: 9, TUNDRA: 10 };
@@ -137,7 +137,7 @@ export class World {
     return this;
   }
 
-  computeLandmasses(rand = Math.random) {
+  computeLandmasses(rand = random) {
     const S = this.size;
     this.land.fill(-1);
     this.landmasses = [];
@@ -213,7 +213,7 @@ export class World {
     // make sure there is food nearby
     let added = 0;
     for (let k = 0; k < 200 && added < 8; k++) {
-      const x = sx + Math.floor(Math.random() * 11) - 5, y = sy + Math.floor(Math.random() * 11) - 5;
+      const x = sx + Math.floor(random() * 11) - 5, y = sy + Math.floor(random() * 11) - 5;
       if (!this.isLand(x, y)) continue;
       const i = this.idx(x, y);
       if (this.res[i] === RES.NONE && Math.hypot(x - sx, y - sy) > 2) { this.res[i] = RES.BUSH; this.resAmt[i] = RES_MAX[RES.BUSH]; added++; }

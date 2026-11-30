@@ -9,9 +9,9 @@
 // leader dies. None of it is scripted.
 import { DAY, ADULT_AGE } from './constants.js';
 import { DOMAINS } from './knowledge.js';
-import { clamp } from './rng.js';
+import { clamp, random } from './rng.js';
 
-const R = Math.random;
+const R = random;
 const AXES = ['progress', 'community', 'faith', 'wander'];
 const NOUNS = ['Circle', 'Path', 'Kin', 'Flame', 'Way', 'Voice', 'Hand', 'Covenant', 'Tide', 'Root', 'Dawn', 'Watch'];
 const COLORS = ['#e05a5a', '#5a8de0', '#e0b84a', '#7bc95a', '#b35ae0', '#e07fbf', '#4ac9c0', '#e0864a', '#8c8ce0', '#c9c94a', '#5ae08c', '#e04a8c'];

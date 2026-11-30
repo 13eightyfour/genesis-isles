@@ -1,6 +1,6 @@
 // An individual: genes, body, needs, ideals, skills, relationships and a mind.
 import { DAY, YEAR, ADULT_AGE, TODDLER_AGE, BASE_LIFESPAN, FERTILE_END, BIRTH_COOLDOWN } from './constants.js';
-import { gauss, clamp } from './rng.js';
+import { gauss, clamp, random } from './rng.js';
 import { thinkThought } from './thoughts.js';
 import { decide, runAction, decideVisitor } from './behaviors.js';
 import { DOMAINS, DOMAIN_IDS, IDEAL_INTEREST } from './knowledge.js';
@@ -55,7 +55,7 @@ export function randomGenes(spread = 0.08) {
 export function inheritGenes(a, b, mutation) {
   const g = {};
   for (const k of GENES) {
-    const pick = Math.random() < 0.5 ? a[k] : b[k];
+    const pick = random() < 0.5 ? a[k] : b[k];
     const mid = (a[k] + b[k]) / 2;
     g[k] = clamp(pick * 0.5 + mid * 0.5 + gauss() * mutation, 0.02, 0.98);
   }
@@ -67,11 +67,11 @@ export class Agent {
     this.id = o.id ?? _id++;
     this.name = o.name ?? '???';
     this.lineage = o.lineage ?? '';
-    this.sex = o.sex ?? (Math.random() < 0.5 ? 'F' : 'M');
+    this.sex = o.sex ?? (random() < 0.5 ? 'F' : 'M');
     this.age = o.age ?? 0;
     this.born = o.born ?? 0;
     this.genes = o.genes ?? randomGenes();
-    this.look = o.look ?? { skin: Math.random(), hairHue: Math.random(), hairStyle: Math.floor(Math.random() * 3) };
+    this.look = o.look ?? { skin: random(), hairHue: random(), hairStyle: Math.floor(random() * 3) };
     this.x = o.x ?? 0; this.y = o.y ?? 0; this.dir = o.dir ?? 0;
     this.moving = false;
     this.needs = o.needs ?? { food: 0.9, water: 0.9, energy: 0.9, warmth: 1, social: 0.8, purpose: 0.7 };
@@ -109,12 +109,14 @@ export class Agent {
     this.interest = o.interest ?? null;    // domain their curiosity is drawn to
     this.exposure = o.exposure ?? {};      // insight contributed per domain
     this.pain = o.pain ?? {};              // fading memory of suffering, per domain
-    this.decideTimer = Math.random() * 5;
-    this.thoughtTimer = Math.random() * 120;
-    this.revealTimer = Math.random() * 3;
+    this.decideTimer = random() * 5;
+    this.thoughtTimer = random() * 120;
+    this.revealTimer = random() * 3;
     this.warmTimer = 0;
     this.envTemp = 15;
     this.alive = true;
+    // keep anything else a save carried (founder, visitor, unborn child's father, ...)
+    for (const k of Object.keys(o)) if (!(k in this) && !k.startsWith('_')) this[k] = o[k];
   }
 
   get isAdult() { return this.age >= ADULT_AGE; }
@@ -148,7 +150,7 @@ export class Agent {
     let best = null, bestS = -1e9;
     for (const g of GOALS) {
       if (g.minSpace && sim.fx.space < g.minSpace) continue;
-      let s = Math.random() * 0.8;
+      let s = random() * 0.8;
       if (g.ideal) s += this.ideals[g.ideal[0]] * g.ideal[1];
       if (g.gene) s += (this.genes[g.gene] - 0.5) * 1.5;
       if (s > bestS) { bestS = s; best = g; }
@@ -165,7 +167,7 @@ export class Agent {
     for (const d of DOMAIN_IDS) {
       if (sim.knowledge.levels[d] >= DOMAINS[d].levels.length) continue;
       if (f && f.creed.taboo === d) continue;
-      let sc = Math.random() * 0.8 + Math.min(3, (this.pain[d] || 0) / 400);
+      let sc = random() * 0.8 + Math.min(3, (this.pain[d] || 0) / 400);
       if (this.interest === d) sc += 1;
       for (const [k, v] of Object.entries(IDEAL_INTEREST)) {
         const w = this.ideals[k];
@@ -181,7 +183,7 @@ export class Agent {
   chooseInterest() {
     let best = null, bestS = -1e9;
     for (const d of DOMAIN_IDS) {
-      let sc = Math.random() + Math.log1p(this.exposure[d] || 0) * 0.5;
+      let sc = random() + Math.log1p(this.exposure[d] || 0) * 0.5;
       for (const [k, v] of Object.entries(IDEAL_INTEREST)) {
         if (v.pos.includes(d)) sc += this.ideals[k] * 0.8;
         if (v.neg.includes(d)) sc -= this.ideals[k] * 0.5;
@@ -239,7 +241,7 @@ export class Agent {
     // warmth (recomputed every few seconds)
     this.warmTimer -= dt;
     if (this.warmTimer <= 0) {
-      this.warmTimer = 4 + Math.random() * 2;
+      this.warmTimer = 4 + random() * 2;
       this.envTemp = sim.effectiveTemp(this);
     }
     const comfort = 14 - this.genes.coldTol * 16;
@@ -280,16 +282,16 @@ export class Agent {
     const yrs = dt / YEAR;
     if (this.age > this.lifespan) {
       const hz = 0.5 * (1 + (this.age - this.lifespan) / 3);
-      if (Math.random() < hz * yrs) return sim.killAgent(this, 'old age');
+      if (random() < hz * yrs) return sim.killAgent(this, 'old age');
     }
-    if (this.age < 2 && Math.random() < 0.06 * sim.childRisk * (1.4 - this.genes.constitution) * (1 + this.inbred * 5) * yrs) {
+    if (this.age < 2 && random() < 0.06 * sim.childRisk * (1.4 - this.genes.constitution) * (1 + this.inbred * 5) * yrs) {
       return sim.killAgent(this, 'infant illness');
     }
-    if (this.sick <= 0 && Math.random() < 0.18 * sim.diseaseMult * (1.5 - this.genes.constitution) * sim.crowding(this) * yrs) {
-      this.sick = DAY * (0.5 + Math.random());
+    if (this.sick <= 0 && random() < 0.18 * sim.diseaseMult * (1.5 - this.genes.constitution) * sim.crowding(this) * yrs) {
+      this.sick = DAY * (0.5 + random());
       this.say('🤒', 60);
     }
-    if (this.isAdult && Math.random() < 0.0015 * yrs * (this.role === 'hunter' || this.role === 'explorer' ? 2.5 : 1)) {
+    if (this.isAdult && random() < 0.0015 * yrs * (this.role === 'hunter' || this.role === 'explorer' ? 2.5 : 1)) {
       return sim.killAgent(this, this.role === 'explorer' ? 'lost at sea' : 'accident');
     }
 
@@ -318,7 +320,7 @@ export class Agent {
     // thoughts
     this.thoughtTimer -= dt;
     if (this.thoughtTimer <= 0) {
-      this.thoughtTimer = 140 + Math.random() * 220;
+      this.thoughtTimer = 140 + random() * 220;
       this.addThought(sim, thinkThought(this, sim));
     }
 
@@ -342,7 +344,7 @@ export class Agent {
     this.decideTimer -= dt;
     if (!this.action) decide(this, sim);
     else if (this.decideTimer <= 0) {
-      this.decideTimer = 8 + Math.random() * 6;
+      this.decideTimer = 8 + random() * 6;
       // interrupt low-priority activities for urgent needs
       const a = this.action;
       if (!a.urgent && (n.water < 0.18 || n.food < 0.18 || n.warmth < 0.2 || (n.energy < 0.08 && a.type !== 'sleep'))) {
@@ -369,6 +371,6 @@ export class Agent {
 export function roundDeep(v) {
   if (typeof v === 'number') return Number.isInteger(v) ? v : Math.round(v * 1000) / 1000;
   if (Array.isArray(v)) return v.map(roundDeep);
-  if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = roundDeep(v[k]); return o; }
+  if (v && typeof v === 'object') { const o = {}; for (const k in v) if (k[0] !== '_') o[k] = roundDeep(v[k]); return o; }
   return v;
 }

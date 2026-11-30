@@ -1,6 +1,6 @@
 // Every world grows its own language: a seeded set of sounds and syllable shapes.
 // All names — people, places, discoveries, ages, stars — are words in it.
-import { mulberry32 } from './rng.js';
+import { mulberry32, random } from './rng.js';
 
 const ALL_ONSETS = ['k', 'm', 'n', 't', 'r', 'l', 's', 'v', 'b', 'd', 'g', 'h', 'th', 'sh', 'z', 'y', 'f', 'p', 'kh', 'j', 'w', 'q', 'ch', 'dr', 'tr', 'br', 'sk', 'st', 'gl', 'x', 'ph', 'ts'];
 const ALL_VOWELS = ['a', 'e', 'i', 'o', 'u', 'ae', 'ia', 'ou', 'ei', 'y', 'aa', 'oo', 'ui', 'ao', 'io', 'au'];
@@ -26,13 +26,13 @@ export class Language {
     this.cache = {};
     this.r = mulberry32(seed * 97 + 3);
   }
-  syl(r = Math.random) {
+  syl(r = random) {
     const on = r() < this.onsetRate ? this.onsets[Math.floor(r() * this.onsets.length)] : '';
     const v = this.vowels[Math.floor(r() * this.vowels.length)];
     const co = r() < this.codaRate ? this.codas[Math.floor(r() * this.codas.length)] : '';
     return on + v + co;
   }
-  word(min = 1, max = 2, r = Math.random) {
+  word(min = 1, max = 2, r = random) {
     const n = min + Math.floor(r() * (max - min + 1));
     let s = '';
     for (let i = 0; i < n; i++) s += (i === 1 && this.joiner && r() < 0.35 ? this.joiner : '') + this.syl(r);
@@ -40,9 +40,9 @@ export class Language {
     return cap(s.slice(0, 11));
   }
   // names lengthen slightly as the culture matures
-  personName(tier = 0, r = Math.random) { return this.word(1, tier < 2 ? 2 : 3, r); }
-  lineage(r = Math.random) { return this.word(2, 2, r); }
-  place(r = Math.random) { return this.word(2, 3, r); }
+  personName(tier = 0, r = random) { return this.word(1, tier < 2 ? 2 : 3, r); }
+  lineage(r = random) { return this.word(2, 2, r); }
+  place(r = random) { return this.word(2, 3, r); }
   // stable word for a key (discoveries, ages, factions)
   named(key, min = 2, max = 3) {
     if (!this.cache[key]) {
@@ -55,8 +55,8 @@ export class Language {
 }
 
 const ISLE_FORMS = ['{w}', '{w} Isle', 'Isle of {w}', '{w} Atoll', '{w} Reach', 'The {w} Shoals'];
-export function makeIslandName(lang, r = Math.random) {
+export function makeIslandName(lang, r = random) {
   return ISLE_FORMS[Math.floor(r() * ISLE_FORMS.length)].replace('{w}', lang.word(2, 2, r));
 }
-export function makeStarName(lang, r = Math.random) { return lang.word(2, 3, r); }
+export function makeStarName(lang, r = random) { return lang.word(2, 3, r); }
 export function makeCivName(lang) { return 'The ' + lang.named('people', 2, 2); }

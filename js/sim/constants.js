@@ -4,18 +4,21 @@
 
 // ----- Time -----------------------------------------------------------------
 // The simulation runs in "sim-seconds"; a day is 3600 of them. TIME_SCALE
-// sim-seconds pass per real second, so with 3 a day lasts 20 real minutes
-// (three days every hour). All balance is defined in sim-seconds, so changing
+// sim-seconds pass per real second, so with 6 a day lasts 10 real minutes
+// (six days every hour). All balance is defined in sim-seconds, so changing
 // TIME_SCALE changes only how fast the world runs, not how it behaves.
 export const DAY = 3600;
-export const TIME_SCALE = 3;
+export const TIME_SCALE = 6;
+// The world always advances in fixed steps of this many sim-seconds, so the
+// server and every browser compute exactly the same history.
+export const FIXED_DT = 2;
 export const DAYS_PER_YEAR = 4;            // one season per day
 export const YEAR = DAY * DAYS_PER_YEAR;
 export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
 
 // The world runs by itself at a fixed pace; viewers can only watch.
-// While the page is closed it keeps living (3 days per hour). On return the
-// missed time is simulated, capped to this many in-game days (72 = 24 real hours).
+// Offline fallback only (no shared server): while the page is closed the world
+// keeps living; on return missed time is simulated up to this many days.
 export const CATCHUP_MAX_DAYS = 72;
 
 // If a people dies out, a new world begins on its own after this long.

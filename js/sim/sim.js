@@ -1,7 +1,7 @@
 // The Simulation: owns the world, everyone living on it, their settlements and
 // factions, the knowledge they work out for themselves, the chronicle of what
 // happened, and the universe beyond.
-import { DAY, YEAR, MAX_AGENTS, ADULT_AGE, PREGNANCY, WANDERERS, RESEARCH_SCALE } from './constants.js';
+import { DAY, YEAR, MAX_AGENTS, ADULT_AGE, PREGNANCY, WANDERERS, RESEARCH_SCALE, TIME_SCALE } from './constants.js';
 import { World, RES, BIOME } from './world.js';
 import { Agent, GENES, IDEALS, randomGenes, inheritGenes, setNextAgentId, getNextAgentId, roleTitle, roundDeep } from './agent.js';
 import { DOMAINS, DOMAIN_IDS, HOME_STYLES, tierFor, discoveryCost, unmetReq } from './knowledge.js';
@@ -10,9 +10,9 @@ import { Universe } from './space.js';
 import { Factions } from './factions.js';
 import { Contacts, cradleWorld } from './cradle.js';
 import { Language, makeCivName } from './names.js';
-import { gauss, clamp } from './rng.js';
+import { gauss, clamp, random, getRandomState, setRandomState } from './rng.js';
 
-const R = Math.random;
+const R = random;
 const CELL = 8;
 
 export class Simulation {
@@ -74,7 +74,10 @@ export class Simulation {
     if (opts.wanderers !== undefined) this.wanderers = opts.wanderers;
     this.worldNo = worldNo;
     this.planet = cw ? cw.index : 0;
+    // seed this world's dice; everything from here on is repeatable
+    setRandomState(opts.rngSeed ?? (Math.floor(Math.random() * 4294967296) | 0));
     setNextAgentId(1);
+    this.authoritative = true;
     this.world = new World(seed, this.lang).generate();
     this.world.tempOffset = cw ? cw.tempOffset : 0;
     this.civName = makeCivName(this.lang);
@@ -104,6 +107,10 @@ export class Simulation {
     this.log(`🌅 Two beings, ${a.name} and ${b.name}, awaken on the shore of ${this.world.landmasses[lm]?.name || 'a nameless island'}. They have no words, no tools, no fire — only each other.`, 'era');
     a.addThought(this, 'Where... what is this place? The water is so loud.');
     b.addThought(this, 'Another one like me. I am not alone.');
+    this.rngState = getRandomState();
+    this.nextAgentId = getNextAgentId();
+    this.anchorWall = Date.now();
+    this.anchorSim = this.time;
   }
 
   // ------------------------------------------------------------- time
@@ -654,7 +661,37 @@ export class Simulation {
   }
 
   // ------------------------------------------------------------- main step
-  step(dt) {
+  // Run fn with this world's own dice and ID counter (several worlds can share a process).
+  withContext(fn) {
+    const pr = getRandomState(), pid = getNextAgentId();
+    setRandomState(this.rngState);
+    setNextAgentId(this.nextAgentId);
+    try { return fn(); } finally {
+      this.rngState = getRandomState();
+      this.nextAgentId = getNextAgentId();
+      setRandomState(pr);
+      setNextAgentId(pid);
+    }
+  }
+
+  // sim time this world should have reached at a given wall-clock moment
+  targetTime(wallMs) { return this.anchorSim + (wallMs - this.anchorWall) / 1000 * TIME_SCALE; }
+
+  // cheap fingerprint of the world's state, used to confirm two copies agree
+  checksum() {
+    let h = 2166136261 >>> 0;
+    const mix = (v) => { h = Math.imul(h ^ (v | 0), 16777619) >>> 0; };
+    mix(this.time); mix(this.agents.length); mix(this.buildings.length); mix(Math.round(this.knowledge.total * 100));
+    for (const a of this.agents) { mix(a.id); mix(Math.round(a.x * 100)); mix(Math.round(a.y * 100)); mix(Math.round(a.needs.food * 1000)); }
+    for (const an of this.animals) { mix(an.id); mix(Math.round(an.x * 100)); }
+    return h;
+  }
+
+  step(dt) { return this.withContext(() => this._step(dt)); }
+
+  _step(dt) {
+    for (const a of this.agents) { a._px = a.x; a._py = a.y; }
+    for (const an of this.animals) { an._px = an.x; an._py = an.y; }
     if (this.extinct) { this.time += dt; return; }
     this.time += dt;
     this.world.regrow(dt, this.season);
@@ -667,7 +704,7 @@ export class Simulation {
     if (this.timers.membership <= 0) { this.timers.membership = 10; this.computeMembership(); }
     for (const s of this.settlements.slice()) this.updateSettlement(s, dt);
     this.factions.update(dt);
-    this.contacts.update(dt);
+    if (this.authoritative) this.contacts.update(dt);
 
     this.timers.disc -= dt;
     if (this.timers.disc <= 0) { this.timers.disc = 5; this.checkDiscoveries(); }
@@ -1207,7 +1244,7 @@ export class Simulation {
   // ------------------------------------------------------------- save/load
   serialize() {
     return {
-      v: 3, seed: this.seed, langSeed: this.langSeed, planet: this.planet, contacts: this.contacts.serialize(), outbox: this.outbox, time: this.time, civName: this.civName, savedAt: Date.now(), wanderers: this.wanderers,
+      v: 4, rngState: this.rngState, anchorWall: this.anchorWall, anchorSim: this.anchorSim, seed: this.seed, langSeed: this.langSeed, planet: this.planet, contacts: this.contacts.serialize(), outbox: this.outbox, time: this.time, civName: this.civName, savedAt: Date.now(), wanderers: this.wanderers,
       world: this.world.serialize(),
       agents: this.agents.map((a) => a.serialize()),
       settlements: roundDeep(this.settlements),
@@ -1216,7 +1253,7 @@ export class Simulation {
       buildings: roundDeep(this.buildings), animals: roundDeep(this.animals), graves: roundDeep(this.graves),
       milestones: this.milestones, firstBuilt: this.firstBuilt, galaxyDone: this.galaxyDone, extinct: this.extinct, extinctAt: this.extinctAt, worldNo: this.worldNo,
       space: this.space.serialize(), homeLandmass: this.homeLandmass,
-      ids: { b: this.nextBuildingId, an: this.nextAnimalId, s: this.nextSettlementId, a: getNextAgentId() },
+      ids: { b: this.nextBuildingId, an: this.nextAnimalId, s: this.nextSettlementId, a: this.nextAgentId },
     };
   }
 
@@ -1229,9 +1266,19 @@ export class Simulation {
   }
 
   static deserialize(o) {
-    if (o.v !== 3) throw new Error('Old save format');
+    if (o.v !== 4) throw new Error('Old save format');
     const sim = new Simulation();
     sim.baseState(o.seed, o.langSeed ?? o.seed);
+    sim.rngState = o.rngState;
+    sim.nextAgentId = o.ids.a;
+    sim.anchorWall = o.anchorWall;
+    sim.anchorSim = o.anchorSim;
+    sim.authoritative = true;
+    sim.withContext(() => Simulation.fill(sim, o));
+    return sim;
+  }
+
+  static fill(sim, o) {
     sim.planet = o.planet ?? 0;
     sim.outbox = o.outbox || [];
     sim.time = o.time;
@@ -1266,8 +1313,6 @@ export class Simulation {
     sim.graves = o.graves || [];
     for (const ao of o.agents) { ao.action = null; sim.addAgent(new Agent(ao)); }
     sim.nextBuildingId = o.ids.b; sim.nextAnimalId = o.ids.an; sim.nextSettlementId = o.ids.s;
-    setNextAgentId(o.ids.a);
     sim.computeMembership();
-    return sim;
   }
 }

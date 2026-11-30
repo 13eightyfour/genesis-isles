@@ -2,9 +2,10 @@
 // lost, their ideals, their faction, and what their people have discovered.
 // Nothing here refers to any real-world history.
 import { ADULT_AGE } from './constants.js';
+import { random } from './rng.js';
 import { DOMAINS } from './knowledge.js';
 
-const P = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const P = (arr) => arr[Math.floor(random() * arr.length)];
 
 const PROGRESS = [
   'There must be an easier way to do this.', 'What if we tried it the other way round?', 'The others laugh, but my idea will work.',
@@ -116,7 +117,7 @@ export function thinkThought(a, sim) {
 
   let tot = 0;
   for (const o of opts) tot += o[0];
-  let r = Math.random() * tot;
+  let r = random() * tot;
   for (const o of opts) { r -= o[0]; if (r <= 0) return o[1]; }
   return opts.length ? opts[0][1] : '...';
 }

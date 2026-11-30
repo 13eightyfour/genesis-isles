@@ -1,10 +1,10 @@
 // Decision making (utility-ish priorities) and action execution for agents.
 import { DAY, ADULT_AGE, TODDLER_AGE } from './constants.js';
 import { RES } from './world.js';
-import { clamp } from './rng.js';
+import { clamp, random } from './rng.js';
 import { DOMAINS } from './knowledge.js';
 
-const R = Math.random;
+const R = random;
 const FOOD_RES = (r) => r === RES.BUSH;
 const WOOD_RES = (r) => r === RES.TREE || r === RES.PINE || r === RES.PALM;
 

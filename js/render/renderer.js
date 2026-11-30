@@ -41,8 +41,9 @@ export class Renderer {
   on(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
   emit(ev, ...a) { (this.listeners[ev] || []).forEach((f) => f(...a)); }
 
-  setSim(sim) {
+  setSim(sim, keepCamera = false) {
     if (this.scene) this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    const wasUniverse = this.mode === 'universe';
     this.sim = sim;
     this.scene = new THREE.Scene();
     this.hemi = new THREE.HemisphereLight(0xdff3ff, 0x6a8a4a, 0.9);
@@ -60,8 +61,9 @@ export class Renderer {
     this.buildings = new Buildings(this.scene, sim);
     this.effects = new Effects(this.scene, sim, this.buildings);
     this.universe = null;
+    if (wasUniverse && keepCamera) this.setMode('universe');
     const s = sim.settlements[0];
-    if (s) this.target.set(s.x - sim.world.size / 2 + 0.5, 0, s.y - sim.world.size / 2 + 0.5);
+    if (s && !keepCamera) this.target.set(s.x - sim.world.size / 2 + 0.5, 0, s.y - sim.world.size / 2 + 0.5);
   }
 
   resize() {
@@ -245,7 +247,7 @@ export class Renderer {
     if (Math.abs(this.yawTarget - this.yaw) > 1e-4) { this.yaw += (this.yawTarget - this.yaw) * Math.min(1, dt * 8); }
     if (this.followId) {
       const a = this.sim.agentById.get(this.followId);
-      if (a) { const S = this.sim.world.size; this.flyTo = new THREE.Vector3(a.x - S / 2, 0, a.y - S / 2); } else this.followId = 0;
+      if (a) { const S = this.sim.world.size; this.flyTo = new THREE.Vector3((a._rx ?? a.x) - S / 2, 0, (a._ry ?? a.y) - S / 2); } else this.followId = 0;
     }
     if (this.flyTo) {
       this.target.lerp(this.flyTo, Math.min(1, dt * (this.followId ? 6 : 3)));
@@ -256,7 +258,7 @@ export class Renderer {
     for (const ev of this.sim.events) this.effects.handle(ev);
     this.sim.events.length = 0;
     this.terrain.update(dt, this.lightCol);
-    this.entities.update(dt, this.time, this.selectedId);
+    this.entities.update(dt, this.time, this.selectedId, this.alpha ?? 1);
     this.buildings.update(dt, this.time, this.night);
     this.effects.update(dt, this.time);
     this.gl.render(this.scene, this.camera);

@@ -2,7 +2,7 @@
 // visitors), slowly discovered, probed and colonised. Each people names its stars
 // in its own language. The home star is the Cradle, whose system everyone shares.
 import { DAY } from './constants.js';
-import { mulberry32, gauss } from './rng.js';
+import { mulberry32, gauss, random } from './rng.js';
 import { UNIVERSE_SEED } from './cradle.js';
 
 const STAR_TYPES = [
@@ -151,7 +151,7 @@ export class Universe {
       const cand = this.stars.filter((s) => s.discovered && !s.visited && !this.ships.some((sh) => sh.to === s.id));
       if (cand.length) {
         cand.sort((a, b) => this.dist(a, h) - this.dist(b, h));
-        const t = cand[Math.floor(Math.random() * Math.min(4, cand.length))];
+        const t = cand[Math.floor(random() * Math.min(4, cand.length))];
         this.launchShip(sim, 'probe', this.home, t.id);
         sim.events.push({ type: 'launch', kind: 'probe', x: pad.x, y: pad.y });
         this.lastProbe = sim.time;

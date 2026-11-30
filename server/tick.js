@@ -1,0 +1,138 @@
+// The Cradle's heartbeat. Run on a schedule (GitHub Actions, every ~15 minutes):
+// loads every world, advances them all together to "now" so that contact
+// between them happens here, then saves them back. Browsers only watch.
+//
+//   FIREBASE_SERVICE_ACCOUNT  JSON key of a Firebase service account (admin access)
+//   CRADLE_DB_URL             optional override of the database URL (e.g. a local mock)
+import zlib from 'node:zlib';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Simulation } from '../js/sim/sim.js';
+import { CRADLE_WORLDS } from '../js/sim/cradle.js';
+import { FIXED_DT, RESTART_AFTER, DAY } from '../js/sim/constants.js';
+import { CRADLE_DB_URL } from '../js/config.js';
+
+const DB = (process.env.CRADLE_DB_URL || CRADLE_DB_URL).replace(/\/+$/, '');
+const MAX_RUN = DAY * 3;          // most sim time one run will advance a world (catches up over several runs after an outage)
+const SLICE = 600;                // worlds advance together in slices this long, exchanging news between slices
+const CACHE = path.resolve('.cradle-cache');
+const t0 = Date.now();
+
+// ---------------------------------------------------------------- auth
+const b64url = (b) => Buffer.from(b).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+async function accessToken() {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (!raw) return null;
+  const sa = JSON.parse(raw);
+  const iat = Math.floor(Date.now() / 1000);
+  const claim = { iss: sa.client_email, aud: 'https://oauth2.googleapis.com/token', iat, exp: iat + 3600,
+    scope: 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email' };
+  const unsigned = `${b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${b64url(JSON.stringify(claim))}`;
+  const sig = crypto.createSign('RSA-SHA256').update(unsigned).sign(sa.private_key);
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${b64url(sig)}` }),
+  });
+  if (!r.ok) throw new Error(`token request failed: ${r.status} ${await r.text()}`);
+  return (await r.json()).access_token;
+}
+
+let TOKEN = null;
+async function db(method, p, body) {
+  const url = `${DB}/cradle/${p}.json${TOKEN ? `?access_token=${TOKEN}` : ''}`;
+  const r = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!r.ok) throw new Error(`${method} ${p}: ${r.status} ${await r.text()}`);
+  return r.json();
+}
+
+const encode = (obj) => zlib.gzipSync(JSON.stringify(obj), { level: 9 }).toString('base64');
+const decode = (str) => JSON.parse(zlib.gunzipSync(Buffer.from(str, 'base64')).toString('utf8'));
+const sameStamp = (a, b) => a && b && a.t === b.t && a.sum === b.sum && a.worldNo === b.worldNo;
+
+function readCache(i) {
+  try { return { stamp: JSON.parse(fs.readFileSync(path.join(CACHE, `stamp-${i}.json`), 'utf8')), state: fs.readFileSync(path.join(CACHE, `state-${i}.b64`), 'utf8') }; }
+  catch { return null; }
+}
+function writeCache(i, stamp, state) {
+  fs.mkdirSync(CACHE, { recursive: true });
+  fs.writeFileSync(path.join(CACHE, `stamp-${i}.json`), JSON.stringify(stamp));
+  fs.writeFileSync(path.join(CACHE, `state-${i}.b64`), state);
+}
+
+// ---------------------------------------------------------------- main
+async function main() {
+  TOKEN = await accessToken();
+  const now = Date.now();
+  const stamps = (await db('GET', 'stamp')) || {};
+  const sims = {};
+  for (let i = 0; i < CRADLE_WORLDS; i++) {
+    const st = stamps[i];
+    if (!st) continue;
+    const cached = readCache(i);
+    let str = sameStamp(cached?.stamp, st) ? cached.state : null;
+    if (!str) str = await db('GET', `state/${i}`);
+    if (!str) continue;
+    try {
+      const sim = Simulation.deserialize(decode(str));
+      sim.authoritative = true;
+      sims[i] = sim;
+    } catch (e) { console.error(`world ${i} could not be loaded:`, e.message); }
+  }
+  const ids = Object.keys(sims).map(Number);
+  console.log(`loaded ${ids.length} world(s): ${ids.join(', ') || 'none'}`);
+
+  // advance all worlds together
+  const target = {};
+  for (const i of ids) {
+    const s = sims[i];
+    const want = Math.min(s.targetTime(now), s.time + MAX_RUN);
+    target[i] = s.time + Math.max(0, Math.floor((want - s.time) / FIXED_DT)) * FIXED_DT;
+  }
+  let msgN = 0;
+  for (;;) {
+    let moved = false;
+    const summaries = {};
+    for (const i of ids) summaries[i] = sims[i].contacts.summary();
+    for (const i of ids) {
+      const s = sims[i];
+      s.neighbors = Object.fromEntries(Object.entries(summaries).filter(([j]) => +j !== i));
+      const end = Math.min(target[i], s.time + SLICE);
+      while (s.time + FIXED_DT <= end + 1e-6) { s.step(FIXED_DT); s.events.length = 0; moved = true; }
+    }
+    // deliver news between worlds
+    for (const i of ids) {
+      for (const m of sims[i].outbox.splice(0)) {
+        const to = sims[m.to];
+        if (to) to.withContext(() => to.contacts.receive({ ...m, id: `${now}-${msgN++}` }));
+      }
+    }
+    if (!moved) break;
+  }
+
+  // a people that died out is followed by a new one on the same world
+  for (const i of ids) {
+    const s = sims[i];
+    if (s.extinct && s.time - (s.extinctAt ?? s.time) > RESTART_AFTER) {
+      const fresh = Simulation.newGame(undefined, { planet: i, worldNo: (s.worldNo || 1) + 1 });
+      sims[i] = Simulation.deserialize(JSON.parse(JSON.stringify(fresh.serialize())));
+      console.log(`world ${i}: a new people awakens (world ${sims[i].worldNo})`);
+    }
+  }
+
+  // save
+  for (const i of ids) {
+    const s = sims[i];
+    const stamp = { t: s.time, sum: s.checksum(), worldNo: s.worldNo || 1, at: now };
+    const state = encode(s.serialize());
+    await db('PUT', `state/${i}`, state);
+    await db('PUT', `stamp/${i}`, stamp);
+    await db('PATCH', `worlds/${i}`, { ...s.contacts.summary(), lastTick: now });
+    writeCache(i, stamp, state);
+    console.log(`world ${i}: ${s.civName} · year ${s.year + 1} · pop ${s.agents.length} · ${(state.length / 1024).toFixed(0)}KB`);
+  }
+  await db('PATCH', 'meta', { lastTick: now, worlds: ids.length });
+  console.log(`done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

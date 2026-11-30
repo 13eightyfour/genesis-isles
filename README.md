@@ -9,9 +9,12 @@ that is up to them, and you can only watch.
 - **Fully automated.** Viewers can pan, zoom, rotate and click to inspect, but
   nothing they do changes the world. There are no speed controls, seeds or
   "new game" buttons.
-- **Slow time.** One in-game day lasts 20 real minutes, so three pass every hour. A year
-  is four days (one per season). The world keeps living while the page is closed: when you
-  return, the missed time (up to 72 days, a full real day) is simulated.
+- **Slow time.** One in-game day lasts 10 real minutes, so six pass every hour.
+  A year is four days (one per season).
+- **Persistent.** The worlds live on a server (a scheduled GitHub Action) and
+  keep going when nobody is watching. The page downloads the current state and
+  replays it forward with the same dice and fixed steps as the server, so what
+  you see matches what the server computes.
 - **Nothing pre-determined.** No real-world history is used. There is no fixed
   tech tree and there are no borrowed era names. Every world generates its own
   language, and every person, place, discovery and age is named in it.
@@ -101,11 +104,48 @@ the Cradle, but alone.
 4. Copy the database URL shown on the **Data** tab. It looks like
    `https://genesis-isles-default-rtdb.europe-west1.firebasedatabase.app`.
 5. Put that URL in `js/config.js` as `CRADLE_DB_URL`, then commit and push.
+6. Give the server write access. In Firebase, open **Project settings →
+   Service accounts → Generate new private key**. In the GitHub repository,
+   open **Settings → Secrets and variables → Actions → New repository secret**.
+   Name it `FIREBASE_SERVICE_ACCOUNT` and paste the whole JSON file as its
+   value. Then delete the downloaded file.
+
+## The server (keeping the Cradle alive)
+
+`.github/workflows/cradle.yml` runs `server/tick.js` every 15 minutes, and can
+also be started by hand from the **Actions** tab. Each run:
+- loads every world;
+- advances them together to the present, delivering news between them;
+- starts a new people on any world that died out;
+- saves everything back.
+
+Browsers can only claim an empty world and create its founding moment; only
+the server can change a world after that.
+
+Every minute, each browser compares a fingerprint of its world with the
+server's. If they differ (another world's crew arrived, or the browser's
+floating-point maths differs slightly from the server's), it quietly loads
+the server's copy.
+
+GitHub pauses scheduled jobs in repositories with no activity for 60 days, so
+the workflow makes a small automatic commit when needed. If it ever stops,
+re-enable it from the Actions tab.
+
+To test locally:
+
+```bash
+node tools/mockdb.js 9099
+```
+
+```bash
+CRADLE_DB_URL=http://localhost:9099 node server/tick.js
+```
 
 The database stores only short public summaries: names, ages, knowledge levels
 and messages between worlds. There is no personal data and no login. Each world
-syncs about once a minute. A world left unopened for 30 days can be given to a
-new visitor.
+is advanced by the server every 15 minutes. Once all 8 worlds are taken,
+newcomers watch an existing one, and anyone can watch any inhabited world from
+the star map.
 
 To try it locally without Firebase, run `node tools/mockdb.js 9099`. Then in the
 browser console run `localStorage.setItem('civsim-db', 'http://localhost:9099')`
@@ -126,7 +166,7 @@ Each visitor's browser holds its own world, saved in `localStorage`.
 ## Tuning
 
 Pacing lives in `js/sim/constants.js`:
-- `TIME_SCALE` — sim-seconds per real second (3 means a day lasts 20 minutes);
+- `TIME_SCALE` — sim-seconds per real second (6 means a day lasts 10 minutes);
 - `TECH_COST_GROWTH` — how quickly discoveries get harder;
 - `BASE_LIFESPAN`, `ADULT_AGE` and related life constants;
 - `WANDERERS` — off by default; set it to `true` to let rare outsiders join in
@@ -146,7 +186,8 @@ weeks to months of real time to reach the stars. That pace is deliberate.
 ```
 index.html           page + import map
 css/style.css        parchment-style UI
-js/main.js           real-time clock, autosave, catch-up, auto-restart, Cradle sync
+js/main.js           viewer: world clock, replay, fingerprint checks, local fallback
+server/tick.js       the server that advances every world (GitHub Actions)
 js/config.js         shared database address
 js/net/              exchanges news with the other worlds (Firebase REST)
 js/sim/              the simulation (no graphics; also runs in Node)

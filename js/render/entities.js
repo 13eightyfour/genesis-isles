@@ -84,13 +84,17 @@ export class Entities {
     return w.h[i] >= 3 ? topY(w.h[i]) : WATER_Y;
   }
 
-  update(dt, time, selectedId) {
+  update(dt, time, selectedId, alpha = 1) {
     const sim = this.sim, agents = sim.agents, S = this.S;
     let n = 0, nb = 0, nc = 0, ns = 0, nl = 0;
     this.index.length = 0;
     for (const a of agents) {
-      const onWater = sim.world.h[sim.world.tileOf(a.x, a.y)] < 3;
-      let gy = this.groundY(a.x, a.y);
+      // glide between the last two simulation steps
+      const ax = a._px === undefined ? a.x : a._px + (a.x - a._px) * alpha;
+      const ay = a._py === undefined ? a.y : a._py + (a.y - a._py) * alpha;
+      a._rx = ax; a._ry = ay;
+      const onWater = sim.world.h[sim.world.tileOf(ax, ay)] < 3;
+      let gy = this.groundY(ax, ay);
       let sy = this.smoothY.get(a.id);
       sy = sy === undefined ? gy : sy + (gy - sy) * Math.min(1, dt * 10);
       this.smoothY.set(a.id, sy);
@@ -106,7 +110,7 @@ export class Entities {
         else if (t === 'play') bob = Math.abs(Math.sin(time * 8 + a.id)) * 0.09;
       }
       const boatLift = onWater ? 0.1 + Math.sin(time * 2 + a.id) * 0.02 : 0;
-      _p.set(a.x - S / 2, sy + bob + boatLift, a.y - S / 2);
+      _p.set(ax - S / 2, sy + bob + boatLift, ay - S / 2);
       _q.setFromAxisAngle(UP, a.dir);
       _s.set(scale, scale, scale);
       _b.compose(_p, _q, _s);
@@ -150,13 +154,13 @@ export class Entities {
         }
       }
       // shadow
-      _p.set(a.x - S / 2, sy + 0.012, a.y - S / 2);
+      _p.set(ax - S / 2, sy + 0.012, ay - S / 2);
       _q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
       _s.set(scale, scale, scale);
       _m.compose(_p, _q, _s);
       this.shadow.setMatrixAt(n, onWater ? ZERO : _m);
       if (onWater && nb < 300) {
-        _p.set(a.x - S / 2, WATER_Y + Math.sin(time * 2 + a.id) * 0.02, a.y - S / 2);
+        _p.set(ax - S / 2, WATER_Y + Math.sin(time * 2 + a.id) * 0.02, ay - S / 2);
         _q.setFromAxisAngle(UP, a.dir);
         _s.set(1, 1, 1);
         _m.compose(_p, _q, _s);
@@ -169,7 +173,7 @@ export class Entities {
       }
       if (a.id === selectedId) {
         this.ring.visible = true;
-        this.ring.position.set(a.x - S / 2, sy + 0.02, a.y - S / 2);
+        this.ring.position.set(ax - S / 2, sy + 0.02, ay - S / 2);
         this.ring.scale.setScalar(1 + Math.sin(time * 4) * 0.08);
       }
       a._screenY = sy + 0.75 * scale;
@@ -193,7 +197,9 @@ export class Entities {
       const k = counts[an.kind]++;
       if (k >= 300) continue;
       const bob = an.moving ? Math.abs(Math.sin(time * (an.fast ? 16 : 8) + an.id)) * 0.04 : 0;
-      _p.set(an.x - S / 2, this.groundY(an.x, an.y) + bob, an.y - S / 2);
+      const nx = an._px === undefined ? an.x : an._px + (an.x - an._px) * alpha;
+      const ny = an._py === undefined ? an.y : an._py + (an.y - an._py) * alpha;
+      _p.set(nx - S / 2, this.groundY(nx, ny) + bob, ny - S / 2);
       _q.setFromAxisAngle(UP, an.dir);
       _s.set(1, 1, 1);
       _m.compose(_p, _q, _s);

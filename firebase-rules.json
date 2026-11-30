@@ -6,13 +6,22 @@
       ".read": true,
       "worlds": {
         "$w": {
-          ".write": "$w.matches(/^[0-7]$/)",
-          ".validate": "!newData.exists() || newData.hasChild('claim')"
+          "claim": {
+            ".write": "$w.matches(/^[0-7]$/) && !data.exists()",
+            ".validate": "newData.hasChildren(['owner', 'at'])"
+          }
         }
       },
-      "events": {
+      "state": {
         "$w": {
-          ".write": "$w.matches(/^[0-7]$/)"
+          ".write": "$w.matches(/^[0-7]$/) && !data.exists()",
+          ".validate": "newData.isString() && newData.val().length < 8000000"
+        }
+      },
+      "stamp": {
+        "$w": {
+          ".write": "$w.matches(/^[0-7]$/) && !data.exists()",
+          ".validate": "newData.hasChildren(['t', 'sum', 'worldNo'])"
         }
       }
     }

@@ -44,7 +44,7 @@ export class UI {
       <div class="civ"><div id="civName"></div><div id="ageName"></div></div>
       <div class="date"><span id="dYear"></span><span id="dSeason"></span><span id="dDay"></span><span id="dClock"></span></div>
       <div class="stats"><span title="Population" id="sPop"></span><span title="Settlements" id="sSet"></span><span title="Factions" id="sFac"></span><span title="Off-world" id="sSpace"></span></div>
-      <div class="pace" title="The world runs on its own. One day passes every 20 real minutes, even while this page is closed.">⏳ 1 day = 20 min</div>
+      <div class="pace" title="The world runs on its own. One day passes every 10 real minutes, even while this page is closed.">⏳ 1 day = 10 min</div>
     </div>
     <div id="left" class="panel side">
       <h3>Civilisation <span class="sub" id="setSel"></span></h3>
@@ -90,6 +90,8 @@ export class UI {
       if (link) { const a = this.sim.agentById.get(+link.dataset.agent); if (a) { this.select({ type: 'agent', id: a.id }); this.r.focus(a.x, a.y); } }
       const sl = e.target.closest('[data-settlement]');
       if (sl) { const s = this.sim.settlementById.get(+sl.dataset.settlement); if (s) { this.r.focus(s.x + 0.5, s.y + 0.5); this.selectedSettlement = s.id; } }
+      const wl = e.target.closest('[data-watch]');
+      if (wl) this.app.watch(+wl.dataset.watch);
       const fl = e.target.closest('[data-follow]');
       if (fl) { const id = +fl.dataset.follow; this.r.followId = this.r.followId === id ? 0 : id; this.panelT = 0; }
     });
@@ -138,21 +140,29 @@ export class UI {
   }
 
   cradleHTML() {
-    const sim = this.sim, net = this.app.net, C = sim.contacts;
-    const status = { alone: 'Running alone — no shared database configured', connecting: 'Reaching the other worlds…', online: `🌐 Linked with the Cradle · ${net.othersCount()} other ${net.othersCount() === 1 ? 'people' : 'peoples'} in this system`, offline: '⚠️ Cannot reach the other worlds right now', full: 'Every world in the Cradle is taken — watching alone', displaced: 'This world was given to someone new after a long absence' }[net.status] || '';
+    const sim = this.sim, app = this.app, net = app.net, C = sim.contacts;
+    const others = net.othersCount(app.own);
+    const ago = net.meta?.lastTick ? Math.max(0, Math.round((Date.now() - net.meta.lastTick) / 60000)) : null;
+    let status;
+    if (app.mode === 'local') status = net.status === 'offline' ? '⚠️ Cannot reach the other worlds — this world is running in your browser for now' : 'Running alone in this browser';
+    else status = `🌐 The Cradle lives on even when no one watches${ago !== null ? ` · last advanced ${ago} min ago` : ''} · ${others} other ${others === 1 ? 'people' : 'peoples'}`;
     const stageText = ['a pale dot of light', 'lights seen — someone is there', 'voices heard', 'met'];
     let rows = '';
     for (let j = 0; j < CRADLE_WORLDS; j++) {
       const w = cradleWorld(j);
       const k = C.known[j];
-      const nb = sim.neighbors[j];
+      const nb = net.worlds?.[j];
       let what;
-      if (j === sim.planet) what = `<b>home</b> · ${w.tempOffset >= 0 ? 'warm' : 'cool'} orbit`;
-      else if (!k || !k.stage) what = sim.lv('sky') >= 3 && !nb ? 'silent and still' : stageText[0];
-      else what = k.stage >= 2 ? `${stageText[k.stage]}: <b>${esc(k.theirName || '?')}</b>${nb && k.stage >= 2 ? ` · ${esc(nb.eraName || '')}` : ''}` : stageText[k.stage];
-      rows += `<div class="row"><span>${j === sim.planet ? '⭐' : k?.stage >= 3 ? '🤝' : k?.stage >= 1 ? '✨' : '•'} ${esc(C.name(j) === 'our world' ? sim.lang.named('homeworld', 2, 2) : C.name(j))}</span><span>${what}</span></div>`;
+      if (j === sim.planet) what = `<b>this world</b> · ${w.tempOffset >= 0 ? 'warm' : 'cool'} orbit`;
+      else if (!k || !k.stage) what = sim.lv('sky') >= 3 && !nb?.civName ? 'silent and still' : stageText[0];
+      else what = k.stage >= 2 ? `${stageText[k.stage]}: <b>${esc(k.theirName || '?')}</b>` : stageText[k.stage];
+      const canWatch = app.mode === 'cradle' && j !== app.watching && nb?.civName && nb?.lastTick;
+      const mark = j === app.own ? ' <span class="chip">yours</span>' : '';
+      rows += `<div class="row"><span>${j === sim.planet ? '⭐' : k?.stage >= 3 ? '🤝' : k?.stage >= 1 ? '✨' : '•'} ${esc(j === sim.planet ? sim.lang.named('homeworld', 2, 2) : C.name(j))}${mark}</span><span>${what}${canWatch ? ` <a data-watch="${j}" title="Watch this world (as a silent observer)">👁 watch</a>` : ''}</span></div>`;
     }
-    return `<h4>The Cradle — our sun's ${CRADLE_WORLDS} worlds</h4><div class="small dim">${status}</div>${rows}`;
+    const watchingOther = app.mode === 'cradle' && app.own !== null && app.own !== undefined && app.watching !== app.own;
+    return `<h4>The Cradle — our sun's ${CRADLE_WORLDS} worlds</h4><div class="small dim">${status}</div>
+      ${watchingOther ? `<div class="small">You are watching someone else's world. <a data-watch="${app.own}">Return to your own</a></div>` : ''}${rows}`;
   }
 
   select(sel) {
@@ -351,7 +361,7 @@ export class UI {
       for (const a of sim.agents) {
         if (bi >= 50) break;
         if (!a.bubble || a.id === r.selectedId) continue;
-        const [x, y] = r.worldToScreen(a.x, a.y, (a._screenY || 0.8) + 0.12);
+        const [x, y] = r.worldToScreen(a._rx ?? a.x, a._ry ?? a.y, (a._screenY || 0.8) + 0.12);
         if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
         const el = this.pooled(this.bubblePool, bi++, 'bubble', ov);
         el.textContent = a.bubble.icon;
@@ -364,7 +374,7 @@ export class UI {
     let th = this.thoughtEl;
     if (!th) { th = this.thoughtEl = document.createElement('div'); th.className = 'thoughtBubble'; ov.appendChild(th); }
     if (a && a.thoughts[0]) {
-      const [x, y] = r.worldToScreen(a.x, a.y, (a._screenY || 0.8) + 0.25);
+      const [x, y] = r.worldToScreen(a._rx ?? a.x, a._ry ?? a.y, (a._screenY || 0.8) + 0.25);
       th.style.display = 'block';
       th.textContent = (a.bubble ? a.bubble.icon + ' ' : '') + a.thoughts[0].text;
       th.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
@@ -440,7 +450,7 @@ export class UI {
       $('#geneSel').onchange = () => this.drawCharts();
     } else if (this.modal === 'settings') {
       body.innerHTML = `<h2>⚙️ View settings</h2>
-        <p class="dim">These only change what you see. The world itself cannot be touched — it runs on its own, one day every 20 real minutes, and keeps living while this page is closed.</p>
+        <p class="dim">These only change what you see. The world itself cannot be touched — it runs on its own, one day every 10 real minutes, and keeps living while this page is closed.</p>
         <label class="row"><span>Show activity icons above heads</span><input type="checkbox" id="optBubbles" ${this.bubblesOn ? 'checked' : ''}></label>
         <label class="row"><span>Shadows</span><input type="checkbox" id="optShadows" ${this.r.gl.shadowMap.enabled ? 'checked' : ''}></label>
         <div class="row"><span>World seed</span><span><code>${sim.seed}</code></span></div>
@@ -450,7 +460,7 @@ export class UI {
     } else if (this.modal === 'help') {
       body.innerHTML = `<h2>❓ How to watch</h2>
         <p>Two beings wake on an island with nothing. Everything after that — words, fire, homes, beliefs, leaders, wars, voyages and, perhaps, the stars — is up to them. Nothing is scripted and no real-world history is used: discoveries emerge from what they live through, and are named in their own language.</p>
-        <p>You are only a witness. Nothing you do can change their world. One day there lasts 20 real minutes, and it keeps living while this page is closed — come back in an hour and three days will have passed. If they ever die out, another people begins on the same world by itself.</p>
+        <p>You are only a witness. Nothing you do can change their world. One day there lasts 10 real minutes, and their world keeps living even when no one is watching — come back in an hour and six days will have passed. If they ever die out, another people begins on the same world by itself.</p>
         <p>Their sun is shared. Everyone who opens this page is given their own world in the same solar system — the Cradle. Whether your people ever discover the others, and whether that meeting is friendly, depends entirely on what each of them learns and believes.</p>
         <h4>Controls</h4>
         <div class="row"><span>Pan</span><span>Drag · WASD / arrows</span></div>
