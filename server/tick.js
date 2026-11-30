@@ -62,6 +62,10 @@ function writeCache(i, stamp, state) {
 
 // ---------------------------------------------------------------- main
 async function main() {
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT && !process.env.CRADLE_DB_URL) {
+    console.log('No FIREBASE_SERVICE_ACCOUNT secret yet — nothing to do. See README → "Linking everyone into the Cradle".');
+    return;
+  }
   TOKEN = await accessToken();
   const now = Date.now();
   const stamps = (await db('GET', 'stamp')) || {};
