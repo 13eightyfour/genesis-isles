@@ -581,8 +581,7 @@ export class Simulation {
     if (!emigrated) {
       this.stats.deaths++;
       this.stats.causes[cause] = (this.stats.causes[cause] || 0) + 1;
-      this.graves.push({ x: a.x, y: a.y, name: a.name, t: this.time });
-      if (this.graves.length > 80) this.graves.shift();
+      this.society.funeral(a, cause);
       this.events.push({ type: 'death', x: a.x, y: a.y });
     }
     const mourn = (o, days) => {
@@ -1359,6 +1358,8 @@ export class Simulation {
     }
     for (const an of o.animals) { sim.animals.push(an); sim.animalById.set(an.id, an); }
     sim.graves = o.graves || [];
+    // burial grounds are not built on
+    for (const st of sim.settlements) for (const k of ['cemetery', 'cemeteryLow', 'pyre']) if (st[k]) sim.society.markPlot(st, st[k]);
     for (const ao of o.agents) { ao.action = null; sim.addAgent(new Agent(ao)); }
     sim.nextBuildingId = o.ids.b; sim.nextAnimalId = o.ids.an; sim.nextSettlementId = o.ids.s;
     sim.computeMembership();

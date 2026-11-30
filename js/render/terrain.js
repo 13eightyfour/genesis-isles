@@ -331,21 +331,6 @@ export class Terrain {
       this.fogT = (this.fogT || 0) + dt;
       if (this.fogT > 0.4) { this.fogT = 0; w.exploredDirty = false; this.updateFog(); }
     }
-    // graves
-    const graves = this.sim.graves;
-    if (graves.length !== this._gcount || graves[graves.length - 1] !== this._glast) {
-      this._gcount = graves.length; this._glast = graves[graves.length - 1];
-      graves.forEach((g, k) => {
-        const i = w.tileOf(g.x, g.y);
-        _p.set(g.x - this.S / 2, topY(w.h[i]), g.y - this.S / 2);
-        _q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(k) * 6);
-        _s.set(1, 1, 1);
-        _m.compose(_p, _q, _s);
-        this.graveMesh.setMatrixAt(k, _m);
-      });
-      this.graveMesh.count = graves.length;
-      this.graveMesh.instanceMatrix.needsUpdate = true;
-    }
   }
 
   tileFromInstance(k) { return this.landTiles[k]; }

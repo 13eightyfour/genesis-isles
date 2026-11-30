@@ -234,7 +234,7 @@ export class UI {
     let h = '';
     if (wars.length) h += `<h3>Wars</h3>` + wars.map((w) => `<div class="row"><span>${w.ended ? '🕊️' : '⚔️'} ${name(w.a)} vs ${name(w.b)} <span class="dim small">— ${esc(w.cause)}</span></span><span class="small">${w.battles} battles · ${(w.losses[w.a] || 0) + (w.losses[w.b] || 0)} fallen${w.ended ? ` · ${esc(w.outcome || '')}` : ''}</span></div>`).join('');
     if (S.alliances.length) h += `<h3>Alliances</h3>` + S.alliances.map((x) => `<div class="row"><span>🤝 ${name(x.a)} & ${name(x.b)}</span><span class="small dim">since year ${Math.floor(x.since / DAY / 4) + 1}</span></div>`).join('');
-    const pol = sim.settlements.filter((x) => x.policy && Object.values(x.policy).some(Boolean) || x.festivals?.length);
+    const pol = sim.settlements.filter((x) => x.policy && Object.values(x.policy).some(Boolean) || x.festivals?.length || x.rite);
     if (pol.length) h += `<h3>How each town lives</h3>` + pol.map((x) => `<div class="fcard"><b>${esc(x.name)}</b><div class="small" style="white-space:pre-line">${esc(this.settlementTip(x))}</div></div>`).join('');
     return h;
   }
@@ -251,6 +251,8 @@ export class UI {
     if (P.forest === 'clear') out.push('Forests being felled');
     if (P.forest === 'plant') out.push('Groves being planted');
     if (x.tributeTo) out.push(`Pays tribute to ${sim.settlementById.get(x.tributeTo)?.name}`);
+    const rites = { burial: 'Buries its dead', cremation: 'Burns its dead on pyres', sea: 'Gives its dead to the sea', sky: 'Gives its dead to the sky', tree: 'Buries its dead beneath trees', cairn: 'Lays its dead under cairns' };
+    if (x.rite) out.push(rites[x.rite] + (x.cemeteryLow ? ' — honoured and paupers\' grounds apart' : ''));
     if ((x.pollution || 0) > 0.05) out.push(`Smoke: ${Math.round(x.pollution * 100)}%`);
     for (const f of x.festivals || []) out.push(`Celebrates the ${f.name}`);
     return out.join('\n') || x.name;

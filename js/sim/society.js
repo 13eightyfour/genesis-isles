@@ -11,6 +11,8 @@ import { random as R, clamp, hypot } from './rng.js';
 import { dist } from './factions.js';
 
 const AXES = ['progress', 'community', 'faith', 'wander'];
+const RES_TREE = 1, RES_ROCK = 5, RES_ORE = 6;
+const RITE_NOUN = { burial: 'buried', cremation: 'burned on pyres', sea: 'given to the sea', sky: 'given to the sky', tree: 'buried beneath trees', cairn: 'laid under cairns' };
 const pairKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
 const FEAST_KINDS = {
@@ -327,6 +329,8 @@ export class Society {
         sim.log(`📢 The ${c.faction.name} filled ${s.name} with stories of their own greatness. Doubters fell quiet.`, 'moral');
       }
     }
+    this.reconsiderRites(s);
+    if (sim.lv('society') && !s.rite && this.members(s).length >= 4 && R() < 0.05) this.chooseRite(s, false);
     // tribute flows to conquerors
     if (s.tributeTo) {
       const lord = sim.settlementById.get(s.tributeTo);
@@ -377,6 +381,202 @@ export class Society {
     } else s.activeFestival = null;
   }
   festivalOf(s) { return s.activeFestival ? (s.festivals || []).find((f) => f.name === s.activeFestival) : null; }
+
+  // ------------------------------------------------------------ the dead
+  // How a settlement honours its dead is decided by its own people, from what
+  // they believe and where they live, and can change when power changes hands.
+  stratified(s) {
+    const c = this.character(s);
+    return c.ideals.community < -0.2 || c.stance === 'predatory' || (this.members(s).length > 50 && c.ideals.progress > 0.4 && c.ideals.community < 0.1);
+  }
+
+  riteOf(s) {
+    const sim = this.sim;
+    if (!sim.lv('society')) return null; // no customs yet: they improvise
+    if (s.rite) return s.rite;
+    return this.chooseRite(s, false);
+  }
+
+  chooseRite(s, reform) {
+    const sim = this.sim, w = sim.world, S = w.size;
+    const c = this.character(s);
+    const coastal = w.findNearest(s.x, s.y, 6, (k) => w.coast[k] && w.land[k] === s.landmass) >= 0;
+    const hills = w.findNearest(s.x, s.y, 12, (k) => w.land[k] === s.landmass && w.h[k] >= 6) >= 0;
+    const id = c.ideals;
+    const score = {
+      burial: 0.5 - id.progress * 0.5 + id.community * 0.25,
+      cremation: 0.35 + id.faith * 0.45 + id.progress * 0.3 + (sim.lv('fire') >= 1 ? 0.1 : -1),
+      sea: coastal ? 0.15 + id.wander * 0.9 + (sim.lv('water') >= 2 ? 0.2 : 0) : -9,
+      sky: hills ? id.faith * 0.7 - id.community * 0.2 : -9,
+      tree: id.community * 0.6 + (c.stance === 'benevolent' ? 0.35 : 0) - id.progress * 0.2,
+      cairn: sim.lv('tools') <= 1 ? 0.35 - id.progress * 0.2 : -0.3,
+    };
+    let best = 'burial', bs = -1e9;
+    for (const [k, v] of Object.entries(score)) { const t = v + R() * 0.45; if (t > bs) { bs = t; best = k; } }
+    if (reform && best === s.rite) return s.rite;
+    const old = s.rite;
+    s.rite = best;
+    s.riteBy = { ...id };
+    const speaker = c.leader || this.adults(s).sort((a, b) => b.age - a.age)[0];
+    const what = {
+      burial: 'returned to the earth in a burial ground', cremation: 'given to the fire, their ashes kept at the gathering place',
+      sea: 'set adrift on the sea on rafts of flowers', sky: 'laid on high platforms, open to the sky and the birds',
+      tree: 'buried beneath a young tree, so that something grows from every life', cairn: 'covered with stones gathered by everyone who loved them',
+    }[best];
+    sim.log(reform
+      ? `📿 ${s.name} changed its ways${c.faction ? ` under the ${c.faction.name}` : ''}: where the dead were once ${RITE_NOUN[old]}, they are now ${what}.`
+      : `📿 ${speaker ? speaker.name + ' spoke for ' : ''}${s.name}: from now on the dead will be ${what}.`, 'festival');
+    return best;
+  }
+
+  honourOf(a, s) {
+    const sim = this.sim;
+    if (a.leads || a.founder || a.knowledge > 120 * Math.pow(1.7, sim.era) || (a.lifeGoal?.done && a.children.length >= 5)) return 'great';
+    if (!s || !this.stratified(s)) return 'common';
+    const rulers = s.factionId && a.factionId === s.factionId;
+    if (rulers || ['scholar', 'speaker', 'healer', 'builder', 'maker'].includes(a.role) || a.loyalty > 0.7) return 'upper';
+    return 'lower';
+  }
+
+  // reserve a 3x3 patch of ground for the dead
+  reservePlot(s, near, far) {
+    const sim = this.sim, w = sim.world, S = w.size;
+    let best = -1, bs = 1e9;
+    for (let y = s.y - far; y <= s.y + far; y++) for (let x = s.x - far; x <= s.x + far; x++) {
+      const d = hypot(x - s.x, y - s.y);
+      if (d < near || d > far) continue;
+      let ok = true;
+      for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (!w.inBounds(xx, yy)) { ok = false; break; }
+        const i = yy * S + xx;
+        if (!w.isLandI(i) || w.land[i] !== s.landmass || w.building[i] || w.h[i] >= 8 || w.res[i] === RES_ROCK || w.res[i] === RES_ORE || !w.explored[i]) { ok = false; break; }
+      }
+      if (!ok) continue;
+      const sc = Math.abs(d - (near + far) / 2) + R() * 2;
+      if (sc < bs) { bs = sc; best = y * S + x; }
+    }
+    if (best < 0) return null;
+    const plot = { x: best % S, y: Math.floor(best / S), n: 0 };
+    this.markPlot(s, plot);
+    return plot;
+  }
+  markPlot(s, plot) {
+    const w = this.sim.world, S = w.size;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const i = (plot.y + dy) * S + plot.x + dx;
+      if (i < 0 || i >= S * S) continue;
+      if (w.res[i] !== 0 && w.res[i] !== RES_TREE) { w.res[i] = 0; w.resAmt[i] = 0; }
+      w.building[i] = -(1000 + s.id);
+      w.dirty.add(i);
+    }
+  }
+
+  // a spot within a plot: honoured dead in the middle, others spiralling out
+  slot(plot, honour) {
+    const k = honour === 'great' ? (plot.g = (plot.g || 0) + 1) - 1 : (plot.n = (plot.n || 0) + 1) - 1;
+    if (honour === 'great') {
+      const a = k * 2.4, r = 0.25 + (k % 3) * 0.12;
+      return [plot.x + 0.5 + Math.cos(a) * r, plot.y + 0.5 + Math.sin(a) * r];
+    }
+    const ring = [];
+    for (let gy = 0; gy < 7; gy++) for (let gx = 0; gx < 7; gx++) { const ox = (gx - 3) * 0.4, oy = (gy - 3) * 0.4; if (Math.abs(ox) < 0.5 && Math.abs(oy) < 0.5) continue; ring.push([ox, oy]); }
+    const [ox, oy] = ring[k % ring.length];
+    return [plot.x + 0.5 + ox + (R() - 0.5) * 0.08, plot.y + 0.5 + oy + (R() - 0.5) * 0.08];
+  }
+
+  funeral(a, cause) {
+    const sim = this.sim, w = sim.world;
+    const s = a.visitor ? null : sim.settlementById.get(a.settlementId);
+    const honour = this.honourOf(a, s);
+    let rite = s ? this.riteOf(s) : null;
+    let x = a.x, y = a.y, where = '';
+    if (!rite) {
+      // no customs yet: whoever is near does what feels right
+      rite = 'left';
+    } else if (rite === 'burial' || rite === 'tree' || rite === 'cairn') {
+      const low = honour === 'lower';
+      if (low) s.cemeteryLow ||= this.reservePlot(s, 8, 14);
+      s.cemetery ||= this.reservePlot(s, 4, 10);
+      const plot = (low && s.cemeteryLow) || s.cemetery;
+      if (plot) { [x, y] = this.slot(plot, honour); where = low && s.cemeteryLow ? 'lower' : honour === 'great' ? 'honoured' : 'common'; }
+    } else if (rite === 'cremation') {
+      s.pyre ||= this.reservePlot(s, 3, 8);
+      const keep = sim.nearestBuildingOf(s, ['temple', 'shrine', 'campfire'], a);
+      if (keep) { const ang = R() * Math.PI * 2; x = keep.x + 0.5 + Math.cos(ang) * 0.75; y = keep.y + 0.5 + Math.sin(ang) * 0.75; }
+      if (s.pyre) { s.pyre.lit = sim.time; sim.events.push({ type: 'pyre', x: s.pyre.x + 0.5, y: s.pyre.y + 0.5 }); }
+    } else if (rite === 'sea') {
+      const i = w.findNearest(s.x, s.y, 12, (k) => w.coast[k] && w.land[k] === s.landmass);
+      if (i >= 0) { x = (i % w.size) + 0.5; y = Math.floor(i / w.size) + 0.5; sim.events.push({ type: 'searaft', x, y }); }
+    } else if (rite === 'sky') {
+      s.platform ||= (() => { const i = w.findNearest(s.x, s.y, 12, (k) => w.land[k] === s.landmass && w.h[k] >= 6 && !w.building[k]); return i >= 0 ? { x: i % w.size, y: Math.floor(i / w.size) } : null; })();
+      if (s.platform) { x = s.platform.x + 0.5 + (R() - 0.5) * 0.6; y = s.platform.y + 0.5 + (R() - 0.5) * 0.6; }
+    }
+    sim.graves.push({ x, y, name: a.name, lineage: a.lineage, t: sim.time, rite, sid: s ? s.id : 0, honour, where, cause, id: a.id });
+    this.pruneGraves();
+    // the mourners
+    const mourners = new Set();
+    const add = (o) => { if (o && o.alive && !o.visitor && !(o.action && (o.action.urgent || o.action.type === 'skirmish'))) mourners.add(o); };
+    add(sim.agentById.get(a.partnerId));
+    for (const cid of a.children) add(sim.agentById.get(cid));
+    add(sim.agentById.get(a.motherId)); add(sim.agentById.get(a.fatherId));
+    for (const fid of Object.keys(a.friends).slice(0, 5)) add(sim.agentById.get(+fid));
+    let presider = null;
+    if (s) {
+      const c = this.character(s);
+      if (honour === 'great') {
+        for (const o of this.adults(s)) if (R() < 0.35) add(o);
+        presider = c.leader && c.leader.alive ? c.leader : this.adults(s).sort((p, q) => q.age - p.age)[0];
+        add(presider);
+      } else if (honour !== 'lower' && a.factionId) for (const o of this.adults(s)) if (o.factionId === a.factionId && R() < 0.2) add(o);
+    }
+    const label = { left: `Mourning ${a.name}`, burial: `Burying ${a.name}`, tree: `Planting a tree for ${a.name}`, cairn: `Raising a cairn for ${a.name}`, cremation: `At ${a.name}'s pyre`, sea: `Seeing ${a.name} off to sea`, sky: `Carrying ${a.name} to the high place` }[rite];
+    const site = rite === 'cremation' && s && s.pyre ? [s.pyre.x + 0.5, s.pyre.y + 0.5] : [x, y];
+    for (const o of mourners) {
+      const ang = R() * Math.PI * 2, r = 0.7 + R() * 0.6;
+      o.action = { type: 'mourn', tx: site[0] + Math.cos(ang) * r, ty: site[1] + Math.sin(ang) * r, time: 80 + R() * 60, phase: 'move', elapsed: 0, urgent: false, label, icon: '🕯️', dead: a.name, sail: false, presides: o === presider };
+    }
+    // the record
+    const n = (s && (s.funerals = (s.funerals || 0) + 1)) || 0;
+    const tell = honour === 'great' || n <= 2 || (rite === 'left' && sim.stats.deaths <= 3) || (honour === 'lower' && R() < 0.15);
+    if (!tell) return;
+    const loc = s ? s.name : 'the wild';
+    let text;
+    switch (rite) {
+      case 'left': {
+        const finder = [...mourners][0];
+        const firstTime = sim.stats.deaths <= 1;
+        text = !finder ? `🪨 ${a.name} died alone, and lay where they fell.`
+          : firstTime ? `🪨 No one knew what to do when ${a.name} died. ${finder.name} covered the body with stones and sat beside it until dark.`
+            : `🪨 ${finder.name} and ${Math.max(0, mourners.size - 1)} others laid stones over ${a.name}, the way it had been done before.`;
+        break;
+      }
+      case 'burial': text = where === 'honoured' ? `🏛️ ${a.name} was laid to rest in the honoured ground of ${loc}${sim.lv('shelter') >= 2 ? ', beside the mausoleum' : ''}. ${mourners.size} came to mourn${presider ? `, and ${presider.name} spoke the last words` : ''}.`
+        : where === 'lower' ? `🪦 ${a.name} was buried in the paupers' field outside ${loc}. ${mourners.size ? `${mourners.size} came.` : 'No one came.'}`
+          : `🪦 ${a.name} was buried in the burial ground of ${loc}${mourners.size ? `, mourned by ${mourners.size}` : ''}.`; break;
+      case 'tree': text = `🌳 ${a.name} was buried beneath a young tree near ${loc}. ${mourners.size} watched it planted.`; break;
+      case 'cairn': text = `🪨 Everyone who loved ${a.name} carried a stone to their cairn near ${loc}.`; break;
+      case 'cremation': text = `🔥 ${a.name} was given to the pyre at ${loc}${honour === 'great' ? (mourners.size ? ` before ${mourners.size} mourners` : ', with no one left to mourn them') : ''}. Their ashes rest at the gathering place.`; break;
+      case 'sea': text = `🌊 ${a.name} was set adrift from the shore of ${loc} on a raft of flowers${honour === 'great' ? ', a lantern burning at its prow' : ''}.`; break;
+      case 'sky': text = `🦅 ${a.name} was carried to the high platform above ${loc} and given to the sky.`; break;
+    }
+    sim.log(text, honour === 'great' ? 'death' : 'life');
+  }
+
+  pruneGraves() {
+    const g = this.sim.graves;
+    if (g.length <= 420) return;
+    // the oldest humble graves weather away; the honoured are remembered
+    const i = g.findIndex((x) => x.honour !== 'great');
+    g.splice(i >= 0 ? i : 0, 1);
+  }
+
+  // when rulers change, the old ways may be reformed
+  reconsiderRites(s) {
+    if (!s.rite || !s.riteBy) return;
+    const c = this.character(s);
+    if (dist(c.ideals, s.riteBy) > 0.9 && R() < 0.15) this.chooseRite(s, true);
+  }
 }
 
 export { ADULT_AGE };

@@ -7,6 +7,7 @@ import { Buildings } from './buildings.js';
 import { Effects } from './effects.js';
 import { UniverseView } from './universe.js';
 import { Ambient } from './ambient.js';
+import { Graves } from './graves.js';
 
 const ELEV = THREE.MathUtils.degToRad(38);
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -62,6 +63,7 @@ export class Renderer {
     this.buildings = new Buildings(this.scene, sim);
     this.effects = new Effects(this.scene, sim, this.buildings);
     this.ambient = new Ambient(this.scene, sim);
+    this.graves = new Graves(this.scene, sim);
     this.universe = null;
     if (wasUniverse && keepCamera) this.setMode('universe');
     const s = sim.settlements[0];
@@ -264,6 +266,7 @@ export class Renderer {
     this.buildings.update(dt, this.time, this.night);
     this.effects.update(dt, this.time);
     this.ambient.update(dt, this.time, this.target, this.night, this.viewH);
+    this.graves.update(dt, this.time);
     this.gl.render(this.scene, this.camera);
   }
 }

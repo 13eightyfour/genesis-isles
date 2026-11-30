@@ -42,6 +42,22 @@ export class Effects {
     } else if (ev.type === 'death') {
       const y = topY(w.h[w.tileOf(ev.x, ev.y)]);
       this.spawn(this.puffTex, ev.x - S / 2, y + 0.3, ev.y - S / 2, { vy: 0.35, size: 0.35, life: 2.5, opacity: 0.6, color: 0xcfd8ff });
+    } else if (ev.type === 'searaft') {
+      // a raft of flowers drifting out from the shore, a little lantern at its prow
+      const i = w.tileOf(ev.x, ev.y);
+      let dx = 0, dz = 0;
+      for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!w.isLand(Math.floor(ev.x) + ox, Math.floor(ev.y) + oy)) { dx = ox; dz = oy; break; }
+      const raft = new THREE.Mesh(merge([colored(new THREE.BoxGeometry(0.22, 0.04, 0.4), 0x9b6a3c, M(0, 0.02, 0)), colored(new THREE.BoxGeometry(0.14, 0.04, 0.26), 0xf0e6d0, M(0, 0.06, 0)),
+        ...[0, 1, 2, 3, 4, 5].map((k) => colored(new THREE.SphereGeometry(0.025, 6, 4), [0xff8fb8, 0xfff07a, 0xb79cff][k % 3], M(Math.cos(k) * 0.08, 0.08, Math.sin(k * 1.3) * 0.15))),
+        colored(new THREE.SphereGeometry(0.03, 6, 4), 0xffd77a, M(0, 0.1, 0.18))]), new THREE.MeshToonMaterial({ vertexColors: true }));
+      raft.position.set(ev.x - S / 2 + dx * 0.5, 0.16, ev.y - S / 2 + dz * 0.5);
+      raft.rotation.y = Math.atan2(dx, dz);
+      this.group.add(raft);
+      (this.rafts ||= []).push({ raft, dx, dz, t: 0 });
+      void i;
+    } else if (ev.type === 'pyre') {
+      const i = w.tileOf(ev.x, ev.y);
+      for (let k = 0; k < 14; k++) this.spawn(this.sparkTex, ev.x - S / 2 + (Math.random() - 0.5) * 0.3, topY(w.h[i]) + 0.5, ev.y - S / 2 + (Math.random() - 0.5) * 0.3, { vy: 0.6 + Math.random() * 0.5, vx: (Math.random() - 0.5) * 0.3, size: 0.12, life: 2, additive: true, grow: -0.1, opacity: 1 });
     } else if (ev.type === 'launch') {
       const y = topY(w.h[w.idx(ev.x, ev.y)]) + 0.1;
       const grp = new THREE.Group();
@@ -110,6 +126,14 @@ export class Effects {
 
   update(dt, time) {
     this.society(dt, time);
+    for (let k = (this.rafts || []).length - 1; k >= 0; k--) {
+      const r = this.rafts[k];
+      r.t += dt;
+      r.raft.position.x += r.dx * dt * 0.12; r.raft.position.z += r.dz * dt * 0.12;
+      r.raft.position.y = 0.16 + Math.sin(time * 2) * 0.015;
+      r.raft.rotation.z = Math.sin(time * 1.3) * 0.08;
+      if (r.t > 40) { this.group.remove(r.raft); r.raft.geometry.dispose(); this.rafts.splice(k, 1); }
+    }
     // chimney smoke
     this.smokeT -= dt;
     if (this.smokeT <= 0) {

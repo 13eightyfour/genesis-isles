@@ -910,6 +910,14 @@ function finish(a, sim, ac) {
       else { a.addThought(sim, 'We fought. I am still standing.'); a.practice('fight', DAY * 0.1); }
       break;
     case 'drill': a.practice('fight', DAY * 0.03); n.purpose += 0.05; break;
+    case 'mourn':
+      n.social = Math.min(1, n.social + 0.3);
+      a.griefFor = ac.dead; a.griefUntil = Math.max(a.griefUntil || 0, sim.time + DAY * 1.5);
+      sim.addInsight(a, 'society', 0.04);
+      a.ideals.community = clamp(a.ideals.community + 0.01, -1, 1);
+      if (ac.presides) a.addThought(sim, `I spoke for ${ac.dead} today. I hope I found the right words.`);
+      else if (R() < 0.5) a.addThought(sim, `Goodbye, ${ac.dead}.`);
+      break;
     case 'guard': n.purpose += 0.05; break;
     case 'mine': {
       const s = sim.settlementOf(a);
