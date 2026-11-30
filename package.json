@@ -1,0 +1,11 @@
+{
+  "name": "civ-evolution-sim",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A cel-shaded isometric civilisation evolution simulation in Three.js",
+  "scripts": {
+    "serve": "node tools/serve.js 8080",
+    "headless": "node tools/headless.js"
+  }
+}

@@ -1,0 +1,47 @@
+// ============================================================================
+//  Simulation constants — tweak these to change the pacing of the world.
+// ============================================================================
+
+// ----- Time -----------------------------------------------------------------
+// The simulation runs in "sim-seconds". At 1x speed one sim-second is one real
+// second, so a 3600 sim-second day lasts one real hour.
+export const DAY = 3600;
+export const DAYS_PER_YEAR = 4;            // one season per day
+export const YEAR = DAY * DAYS_PER_YEAR;
+export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
+
+// The world runs by itself at a fixed pace; viewers can only watch.
+// While the page is closed it keeps living (1 day per hour). On return the
+// missed time is simulated, capped to this many in-game days.
+export const CATCHUP_MAX_DAYS = 24;
+
+// If a people dies out, a new world begins on its own after this long.
+export const RESTART_AFTER = DAY * 0.25;
+
+// ----- World ----------------------------------------------------------------
+export const MAP_SIZE = 96;
+export const WATER_LEVEL = 3;              // tile heights below this are sea
+export const MAX_AGENTS = 600;             // living agents simulated on the home world
+
+// ----- Life -----------------------------------------------------------------
+export const TODDLER_AGE = 3;              // years
+export const ADULT_AGE = 14;
+export const BASE_LIFESPAN = 46;           // modified by genes and technology
+export const PREGNANCY = 0.75 * YEAR;
+export const BIRTH_COOLDOWN = 1.8 * YEAR;
+export const FERTILE_END = 44;             // base, shifted by longevity gene
+
+// Everyone descends from the first two. Their children must find partners
+// among each other, and shared ancestry carries a genetic cost (lower
+// constitution and fertility, higher infant mortality) that fades as the
+// population grows. Set true to let rare outsiders emerge from the mists in
+// the early years instead (can also be toggled when starting a new world).
+export const WANDERERS = false;
+
+// ----- Knowledge ------------------------------------------------------------
+export const RESEARCH_SCALE = 1.0;         // global multiplier on knowledge gain
+export const TECH_COST_BASE = 16;
+export const TECH_COST_GROWTH = 3.0;       // cost multiplier per era
+
+// ----- Rendering helpers shared with the sim ---------------------------------
+export const STEP_HEIGHT = 0.42;           // world units per terrain level
