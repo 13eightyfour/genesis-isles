@@ -5,6 +5,11 @@ on:
   schedule:
     - cron: '*/15 * * * *'
   workflow_dispatch:
+    inputs:
+      release_world:
+        description: 'Free a world (0-7): removes its people so anyone can claim it. Leave empty for a normal run.'
+        required: false
+        default: ''
 
 concurrency:
   group: cradle
@@ -35,6 +40,7 @@ jobs:
         run: node server/tick.js
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          RELEASE_WORLD: ${{ inputs.release_world }}
 
       - name: Cache worlds for the next run
         if: always()

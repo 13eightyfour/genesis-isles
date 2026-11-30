@@ -4,6 +4,7 @@
 //
 //   FIREBASE_SERVICE_ACCOUNT  JSON key of a Firebase service account (admin access)
 //   CRADLE_DB_URL             optional override of the database URL (e.g. a local mock)
+//   RELEASE_WORLD             optional world index (0-7) to clear before running
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -68,6 +69,15 @@ async function main() {
   }
   TOKEN = await accessToken();
   const now = Date.now();
+  // maintenance: free a world (its people are removed and anyone may claim it)
+  const rel = process.env.RELEASE_WORLD;
+  if (rel !== undefined && rel !== '' && /^[0-7]$/.test(rel)) {
+    await db('DELETE', `worlds/${rel}`);
+    await db('DELETE', `state/${rel}`);
+    await db('DELETE', `stamp/${rel}`);
+    for (const f of [`stamp-${rel}.json`, `state-${rel}.b64`]) fs.rmSync(path.join(CACHE, f), { force: true });
+    console.log(`world ${rel} released`);
+  }
   const stamps = (await db('GET', 'stamp')) || {};
   const sims = {};
   for (let i = 0; i < CRADLE_WORLDS; i++) {
