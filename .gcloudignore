@@ -1,0 +1,9 @@
+.git
+.github
+.claude
+.cradle-cache
+node_modules
+css
+tools
+*.md
+index.html

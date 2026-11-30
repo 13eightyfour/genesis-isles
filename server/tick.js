@@ -1,4 +1,5 @@
-// The Cradle's heartbeat. Run on a schedule (GitHub Actions, every ~15 minutes):
+// The Cradle's heartbeat. Run on a schedule (a Cloud Run job started every 10
+// minutes by Cloud Scheduler; can also be run by hand from GitHub Actions):
 // loads every world, advances them all together to "now" so that contact
 // between them happens here, then saves them back. Browsers only watch.
 //
@@ -22,13 +23,23 @@ const t0 = Date.now();
 
 // ---------------------------------------------------------------- auth
 const b64url = (b) => Buffer.from(b).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+const ON_GCP = !!(process.env.CLOUD_RUN_JOB || process.env.K_SERVICE);
+const SCOPES = 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email';
+
 async function accessToken() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (!raw && ON_GCP) {
+    // on Google Cloud: use the job's own identity, no key needed
+    const r = await fetch(`http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token?scopes=${SCOPES.replace(' ', ',')}`,
+      { headers: { 'Metadata-Flavor': 'Google' } });
+    if (!r.ok) throw new Error(`metadata token failed: ${r.status} ${await r.text()}`);
+    return (await r.json()).access_token;
+  }
   if (!raw) return null;
   const sa = JSON.parse(raw);
   const iat = Math.floor(Date.now() / 1000);
   const claim = { iss: sa.client_email, aud: 'https://oauth2.googleapis.com/token', iat, exp: iat + 3600,
-    scope: 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email' };
+    scope: SCOPES };
   const unsigned = `${b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${b64url(JSON.stringify(claim))}`;
   const sig = crypto.createSign('RSA-SHA256').update(unsigned).sign(sa.private_key);
   const r = await fetch('https://oauth2.googleapis.com/token', {
@@ -64,7 +75,7 @@ function writeCache(i, stamp, state) {
 
 // ---------------------------------------------------------------- main
 async function main() {
-  if (!process.env.FIREBASE_SERVICE_ACCOUNT && !process.env.CRADLE_DB_URL) {
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT && !process.env.CRADLE_DB_URL && !ON_GCP) {
     console.log('No FIREBASE_SERVICE_ACCOUNT secret yet — nothing to do. See README → "Linking everyone into the Cradle".');
     return;
   }

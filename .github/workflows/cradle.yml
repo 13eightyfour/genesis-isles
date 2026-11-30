@@ -1,9 +1,9 @@
-# The Cradle's heartbeat: advances every world in the shared solar system.
+# Manual tools for the Cradle. The world itself is advanced every 10 minutes by
+# a Cloud Run job (Google Cloud Scheduler); this workflow is for running it by
+# hand or freeing a world.
 name: Cradle
 
 on:
-  schedule:
-    - cron: '*/15 * * * *'
   workflow_dispatch:
     inputs:
       release_world:
@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   tick:
@@ -48,17 +48,3 @@ jobs:
         with:
           path: .cradle-cache
           key: cradle-${{ github.run_id }}
-
-      # GitHub pauses scheduled jobs in repositories with no activity for 60 days.
-      - name: Keep the schedule alive
-        run: |
-          last=$(git log -1 --format=%ct)
-          now=$(date +%s)
-          if [ $((now - last)) -gt $((45 * 86400)) ]; then
-            date -u > server/keepalive.txt
-            git config user.name "cradle-bot"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add server/keepalive.txt
-            git commit -m "Keep the Cradle's schedule alive"
-            git push
-          fi

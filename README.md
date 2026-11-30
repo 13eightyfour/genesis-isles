@@ -11,8 +11,8 @@ that is up to them, and you can only watch.
   "new game" buttons.
 - **Slow time.** One in-game day lasts 10 real minutes, so six pass every hour.
   A year is four days (one per season).
-- **Persistent.** The worlds live on a server (a scheduled GitHub Action) and
-  keep going when nobody is watching. The page downloads the current state and
+- **Persistent.** The worlds live on a server (a Google Cloud Run job started
+  every 10 minutes) and keep going when nobody is watching. The page downloads the current state and
   replays it forward with the same dice and fixed steps as the server, so what
   you see matches what the server computes.
 - **Nothing pre-determined.** No real-world history is used. There is no fixed
@@ -104,16 +104,17 @@ the Cradle, but alone.
 4. Copy the database URL shown on the **Data** tab. It looks like
    `https://genesis-isles-default-rtdb.europe-west1.firebasedatabase.app`.
 5. Put that URL in `js/config.js` as `CRADLE_DB_URL`, then commit and push.
-6. Give the server write access. In Firebase, open **Project settings →
-   Service accounts → Generate new private key**. In the GitHub repository,
-   open **Settings → Secrets and variables → Actions → New repository secret**.
-   Name it `FIREBASE_SERVICE_ACCOUNT` and paste the whole JSON file as its
-   value. Then delete the downloaded file.
+6. Set up the server on Google Cloud (see below). For the optional manual
+   GitHub workflow, also add a Firebase service-account key as the repository
+   secret `FIREBASE_SERVICE_ACCOUNT`.
 
 ## The server (keeping the Cradle alive)
 
-`.github/workflows/cradle.yml` runs `server/tick.js` every 15 minutes, and can
-also be started by hand from the **Actions** tab. Each run:
+`server/tick.js` runs as a **Cloud Run job** (`cradle-tick`, region
+europe-west1) in the `genesis-isles` Google Cloud project. **Cloud Scheduler**
+(`cradle-every-10-min`) starts it every 10 minutes. The job signs in to the
+database with its own identity (`cradle-server@…`, Firebase Realtime Database
+Admin), so no key is stored anywhere. Each run:
 - loads every world;
 - advances them together to the present, delivering news between them;
 - starts a new people on any world that died out;
@@ -127,9 +128,22 @@ server's. If they differ (another world's crew arrived, or the browser's
 floating-point maths differs slightly from the server's), it quietly loads
 the server's copy.
 
-GitHub pauses scheduled jobs in repositories with no activity for 60 days, so
-the workflow makes a small automatic commit when needed. If it ever stops,
-re-enable it from the Actions tab.
+To deploy a new version of the server after changing the simulation:
+
+```bash
+gcloud builds submit --region=europe-west1 --tag europe-west1-docker.pkg.dev/genesis-isles/cloud-run-source-deploy/cradle-tick:latest --service-account=projects/genesis-isles/serviceAccounts/cradle-builder@genesis-isles.iam.gserviceaccount.com --default-buckets-behavior=regional-user-owned-bucket .
+```
+
+```bash
+gcloud run jobs update cradle-tick --region europe-west1 --image europe-west1-docker.pkg.dev/genesis-isles/cloud-run-source-deploy/cradle-tick:latest
+```
+
+The server and the site must run the same simulation code, so deploy the
+server whenever you push changes under `js/sim/`.
+
+The **Cradle** workflow in GitHub's Actions tab can also run the server by
+hand, or **free a world** (enter its number, 0–7) so someone new can claim it.
+It uses the `FIREBASE_SERVICE_ACCOUNT` secret.
 
 To test locally:
 
@@ -143,7 +157,7 @@ CRADLE_DB_URL=http://localhost:9099 node server/tick.js
 
 The database stores only short public summaries: names, ages, knowledge levels
 and messages between worlds. There is no personal data and no login. Each world
-is advanced by the server every 15 minutes. Once all 8 worlds are taken,
+is advanced by the server every 10 minutes. Once all 8 worlds are taken,
 newcomers watch an existing one, and anyone can watch any inhabited world from
 the star map.
 
@@ -187,7 +201,8 @@ weeks to months of real time to reach the stars. That pace is deliberate.
 index.html           page + import map
 css/style.css        parchment-style UI
 js/main.js           viewer: world clock, replay, fingerprint checks, local fallback
-server/tick.js       the server that advances every world (GitHub Actions)
+server/tick.js       the server that advances every world (Cloud Run job)
+Dockerfile           container for the server (Node 26, matches Chrome's engine)
 js/config.js         shared database address
 js/net/              exchanges news with the other worlds (Firebase REST)
 js/sim/              the simulation (no graphics; also runs in Node)
