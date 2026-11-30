@@ -2,7 +2,7 @@
 // visitors), slowly discovered, probed and colonised. Each people names its stars
 // in its own language. The home star is the Cradle, whose system everyone shares.
 import { DAY } from './constants.js';
-import { mulberry32, gauss, random } from './rng.js';
+import { mulberry32, gauss, random, hypot } from './rng.js';
 import { UNIVERSE_SEED } from './cradle.js';
 
 const STAR_TYPES = [
@@ -54,7 +54,7 @@ export class Universe {
     // home: a yellow star in the outer arms
     let best = 0, bestS = -1e9;
     for (const s of this.stars) {
-      const rad = Math.hypot(s.x, s.z);
+      const rad = hypot(s.x, s.z);
       const sc = -Math.abs(rad - 48) + (s.cls === 'G' ? 8 : 0);
       if (sc > bestS) { bestS = sc; best = s.id; }
     }
@@ -75,7 +75,7 @@ export class Universe {
     ];
   }
 
-  dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
+  dist(a, b) { return hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
 
   get colonies() {
     return this.bodies.filter((b) => b.colonized).length + this.stars.filter((s) => s.colonized && s.id !== this.home).length;

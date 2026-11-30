@@ -9,7 +9,7 @@
 // leader dies. None of it is scripted.
 import { DAY, ADULT_AGE } from './constants.js';
 import { DOMAINS } from './knowledge.js';
-import { clamp, random } from './rng.js';
+import { clamp, random, hypot } from './rng.js';
 
 const R = random;
 const AXES = ['progress', 'community', 'faith', 'wander'];
@@ -193,7 +193,7 @@ export class Factions {
       const d = dist(a.ideals, f.creed.ideals);
       a.loyalty -= 0.003 + d * 0.004;
       const leader = sim.agentById.get(f.leaderId);
-      if (leader && Math.hypot(leader.x - a.x, leader.y - a.y) < 8) a.loyalty += 0.006;
+      if (leader && hypot(leader.x - a.x, leader.y - a.y) < 8) a.loyalty += 0.006;
       a.loyalty = clamp(a.loyalty, 0, 1);
       if (a.loyalty < 0.05) { a.factionId = 0; a.addThought(sim, `I no longer believe what the ${f.name} believe.`); }
     }
@@ -286,7 +286,7 @@ export class Factions {
       for (const o of sim.settlements) {
         if (o === s || o.factionId === f.id) continue;
         if (o.landmass !== s.landmass && sim.sailLevel < 1) continue;
-        const d = Math.hypot(o.x - s.x, o.y - s.y);
+        const d = hypot(o.x - s.x, o.y - s.y);
         if (d > 50) continue;
         const sc = o.stock.food * 0.05 + o.stock.goods * 0.1 - d * 0.1 + this.getTension(s.id, o.id) * 2;
         if (sc > best) { best = sc; target = o; }

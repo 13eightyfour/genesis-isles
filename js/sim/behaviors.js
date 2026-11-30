@@ -1,7 +1,7 @@
 // Decision making (utility-ish priorities) and action execution for agents.
 import { DAY, ADULT_AGE, TODDLER_AGE } from './constants.js';
 import { RES } from './world.js';
-import { clamp, random } from './rng.js';
+import { clamp, random, hypot } from './rng.js';
 import { DOMAINS } from './knowledge.js';
 
 const R = random;
@@ -14,7 +14,7 @@ function tilePos(sim, i, a, offset = 0.42) {
   const cx = (i % S) + 0.5, cy = Math.floor(i / S) + 0.5;
   if (!a) return [cx, cy];
   let dx = a.x - cx, dy = a.y - cy;
-  const d = Math.hypot(dx, dy) || 1;
+  const d = hypot(dx, dy) || 1;
   return [cx + (dx / d) * offset, cy + (dy / d) * offset];
 }
 function near(sim, x, y, spread = 0.7) {
@@ -97,7 +97,7 @@ function planReturn(a, sim) {
 function planDrink(a, sim) {
   const w = sim.world;
   const s = sim.settlementOf(a);
-  if (sim.fx.wells && s && Math.hypot(a.x - s.x, a.y - s.y) < 18) {
+  if (sim.fx.wells && s && hypot(a.x - s.x, a.y - s.y) < 18) {
     const [x, y] = near(sim, s.x, s.y, 1.4);
     return act('drink', x, y, 8, { urgent: true, icon: '💧', label: 'Drinking at the well' });
   }
@@ -204,7 +204,7 @@ function planCourt(a, sim) {
     if (o === a || o.visitor || o.partnerId || !o.isAdult || o.sex === a.sex || o.age > 50) continue;
     if (Math.abs(o.age - a.age) > 16) continue;
     if (sim.isParentChild(a, o) || (strangers && sim.isSibling(a, o))) continue;
-    const d = Math.hypot(o.x - a.x, o.y - a.y);
+    const d = hypot(o.x - a.x, o.y - a.y);
     if (d > 40 && o.settlementId !== a.settlementId) continue;
     let sc = (a.friends[o.id] || 0) * 2 - d * 0.03 + R() * 0.6;
     for (const k of ['progress', 'community', 'faith', 'wander']) sc -= Math.abs(a.ideals[k] - o.ideals[k]) * 0.3;
@@ -221,7 +221,7 @@ function planSocial(a, sim) {
   const ids = Object.keys(a.friends).sort((x, y) => a.friends[y] - a.friends[x]);
   for (const id of ids.slice(0, 3)) {
     const f = sim.agentById.get(+id);
-    if (f && Math.hypot(f.x - a.x, f.y - a.y) < 25 && !(f.action && f.action.urgent)) { target = f; break; }
+    if (f && hypot(f.x - a.x, f.y - a.y) < 25 && !(f.action && f.action.urgent)) { target = f; break; }
   }
   if (!target) target = sim.nearestAgent(a, 14, (o) => o.isAdult && !(o.action && (o.action.urgent || o.action.type === 'sleep')));
   if (!target) return null;
@@ -281,7 +281,7 @@ function planFarm(a, sim) {
   let best = null, bestS = -1e9;
   for (const b of sim.buildings) {
     if (b.type !== 'farm' || !b.built || b.settlementId !== s.id) continue;
-    const sc = -b.tenders * 3 - Math.hypot(b.x - a.x, b.y - a.y) * 0.05 + (1 - b.growth);
+    const sc = -b.tenders * 3 - hypot(b.x - a.x, b.y - a.y) * 0.05 + (1 - b.growth);
     if (sc > bestS) { bestS = sc; best = b; }
   }
   if (!best) return null;
@@ -296,7 +296,7 @@ function planBuild(a, sim) {
   let site = null, bestD = 1e9;
   for (const b of sim.buildings) {
     if (!sim.needsWork(b) || b.settlementId !== s.id) continue;
-    const d = Math.hypot(b.x - a.x, b.y - a.y) + b.workers * 6 + (b.funded ? 0 : 3);
+    const d = hypot(b.x - a.x, b.y - a.y) + b.workers * 6 + (b.funded ? 0 : 3);
     if (d < bestD) { bestD = d; site = b; }
   }
   if (!site) return null;
@@ -457,10 +457,10 @@ function moveToward(a, sim, tx0, ty0, dt, sail) {
   let tx = tx0, ty = ty0;
   if (ac.path && ac.path.length) {
     [tx, ty] = ac.path[0];
-    if (Math.hypot(tx - a.x, ty - a.y) < 0.35) { ac.path.shift(); if (ac.path.length) [tx, ty] = ac.path[0]; else { tx = tx0; ty = ty0; } }
+    if (hypot(tx - a.x, ty - a.y) < 0.35) { ac.path.shift(); if (ac.path.length) [tx, ty] = ac.path[0]; else { tx = tx0; ty = ty0; } }
   }
   let dx = tx - a.x, dy = ty - a.y;
-  let dist = Math.hypot(dx, dy);
+  let dist = hypot(dx, dy);
   if (dist < 0.12) { a.moving = false; return 'arrived'; }
   const onWater = w.h[w.tileOf(a.x, a.y)] < 3;
   let speed = (0.75 + a.genes.vigor * 0.5) * sim.speedMult;
@@ -474,7 +474,7 @@ function moveToward(a, sim, tx0, ty0, dt, sail) {
   while (remaining > 1e-4) {
     const step = Math.min(0.45, remaining);
     remaining -= step;
-    dx = tx - a.x; dy = ty - a.y; dist = Math.hypot(dx, dy);
+    dx = tx - a.x; dy = ty - a.y; dist = hypot(dx, dy);
     if (dist < 1e-4) break;
     let ux = dx / dist, uy = dy / dist;
     const s = Math.min(step, dist);
@@ -509,7 +509,7 @@ function moveToward(a, sim, tx0, ty0, dt, sail) {
   }
   act.travel = (act.travel || 0) + dt;
   // no progress (circling a bay)? plan a real route
-  const dGoal = Math.hypot(tx0 - a.x, ty0 - a.y);
+  const dGoal = hypot(tx0 - a.x, ty0 - a.y);
   if (act.bestD === undefined || dGoal < act.bestD - 0.3) { act.bestD = dGoal; act.noProg = 0; }
   else act.noProg = (act.noProg || 0) + dt;
   if (act.noProg > 10 && !(act.path && act.path.length)) {
@@ -520,7 +520,7 @@ function moveToward(a, sim, tx0, ty0, dt, sail) {
     act.path = p; act.path.push([tx0, ty0]); act.noProg = 0; act.bestD = undefined;
   }
   if (act.travel > 500 && !act.sail) { a.moving = false; return 'stuck'; }
-  return Math.hypot(tx0 - a.x, ty0 - a.y) < 0.12 && !(act.path && act.path.length) ? 'arrived' : 'moving';
+  return hypot(tx0 - a.x, ty0 - a.y) < 0.12 && !(act.path && act.path.length) ? 'arrived' : 'moving';
 }
 
 // ---------------------------------------------------------------- execution
@@ -544,13 +544,13 @@ export function runAction(a, sim, dt) {
     ac.tx = prey.x; ac.ty = prey.y;
     ac.chase = (ac.chase || 0) + dt;
     if (ac.chase > 180) { a.action = null; return; }
-    if (ac.phase === 'move' && Math.hypot(prey.x - a.x, prey.y - a.y) < 0.9) { ac.phase = 'work'; ac.tx = a.x; ac.ty = a.y; }
+    if (ac.phase === 'move' && hypot(prey.x - a.x, prey.y - a.y) < 0.9) { ac.phase = 'work'; ac.tx = a.x; ac.ty = a.y; }
   }
 
   if (ac.phase === 'move') {
     const r = moveToward(a, sim, ac.tx, ac.ty, dt, !!ac.sail);
     if (r === 'stuck') { abort(a, sim); return; }
-    if (r === 'arrived' || (ac.type === 'follow' && Math.hypot(ac.tx - a.x, ac.ty - a.y) < 0.4)) {
+    if (r === 'arrived' || (ac.type === 'follow' && hypot(ac.tx - a.x, ac.ty - a.y) < 0.4)) {
       ac.phase = 'work';
       start(a, sim, ac);
     }
@@ -695,7 +695,7 @@ function tick(a, sim, ac, dt) {
     }
     case 'chat': {
       const t = sim.agentById.get(ac.targetId);
-      if (!t || Math.hypot(t.x - a.x, t.y - a.y) > 2.5) ac.elapsed = ac.time;
+      if (!t || hypot(t.x - a.x, t.y - a.y) > 2.5) ac.elapsed = ac.time;
       break;
     }
     case 'migrate':
@@ -818,7 +818,7 @@ function finish(a, sim, ac) {
     }
     case 'court': {
       const t = sim.agentById.get(ac.targetId);
-      if (t && !t.partnerId && !a.partnerId && Math.hypot(t.x - a.x, t.y - a.y) < 2.5) {
+      if (t && !t.partnerId && !a.partnerId && hypot(t.x - a.x, t.y - a.y) < 2.5) {
         const like = (a.friends[t.id] || 0) + 0.5 + R() * 0.5;
         if (like > 0.6) sim.bond(a, t);
         else a.friends[t.id] = Math.min(1, (a.friends[t.id] || 0) + 0.15);
@@ -827,7 +827,7 @@ function finish(a, sim, ac) {
     }
     case 'mate': {
       const p = sim.agentById.get(ac.targetId);
-      if (p && Math.hypot(p.x - a.x, p.y - a.y) < 2.5) {
+      if (p && hypot(p.x - a.x, p.y - a.y) < 2.5) {
         const f = a.sex === 'F' ? a : p, m = a.sex === 'F' ? p : a;
         if (f.fertile(sim) && R() < 0.22 + 0.4 * Math.sqrt(f.genes.fertility * m.genes.fertility)) sim.conceive(f, m);
         n.social = 1; p.needs.social = 1;

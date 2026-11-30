@@ -31,6 +31,10 @@ export function gauss(rand = random) {
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 }
 
+// distance with plain IEEE arithmetic: identical in every JavaScript engine
+// (Math.hypot's implementation differs between engine versions)
+export function hypot(x, y, z = 0) { return Math.sqrt(x * x + y * y + z * z); }
+
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const pick = (arr, rand = random) => arr[Math.floor(rand() * arr.length)];

@@ -1,7 +1,7 @@
 // The home world: an archipelago on a 96×96 grid with terraced heights, biomes,
 // resources, temperature and fog-of-war.
 import { MAP_SIZE, WATER_LEVEL, DAY } from './constants.js';
-import { mulberry32, makeNoise2D, fbm, clamp, random } from './rng.js';
+import { mulberry32, makeNoise2D, fbm, clamp, random, hypot } from './rng.js';
 import { makeIslandName } from './names.js';
 
 export const BIOME = { DEEP: 0, SEA: 1, SHALLOW: 2, BEACH: 3, GRASS: 4, FOREST: 5, HILLS: 6, MOUNTAIN: 7, SNOW: 8, DESERT: 9, TUNDRA: 10 };
@@ -49,15 +49,15 @@ export class World {
     let guard = 0;
     while (blobs.length < extra + 1 && guard++ < 500) {
       const b = { x: 6 + rand() * (S - 12), y: 6 + rand() * (S - 12), r: S * (0.05 + rand() * 0.085), w: 0.85 + rand() * 0.2 };
-      const dc = Math.hypot(b.x - S * 0.5, b.y - S * 0.52);
+      const dc = hypot(b.x - S * 0.5, b.y - S * 0.52);
       if (dc < S * 0.21 + b.r * 0.9) continue;
-      if (blobs.some((o, k) => k > 0 && Math.hypot(o.x - b.x, o.y - b.y) < (o.r + b.r) * 0.9)) continue;
+      if (blobs.some((o, k) => k > 0 && hypot(o.x - b.x, o.y - b.y) < (o.r + b.r) * 0.9)) continue;
       blobs.push(b);
     }
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
       let m = 0;
       for (const b of blobs) {
-        const d = Math.hypot(x - b.x, y - b.y) / b.r;
+        const d = hypot(x - b.x, y - b.y) / b.r;
         if (d < 1.25) m = Math.max(m, b.w * Math.pow(Math.max(0, 1 - d * 0.8), 1.1));
       }
       const n = fbm(noise, x / 13, y / 13, 4);
@@ -196,7 +196,7 @@ export class World {
       const i = y * S + x;
       if (!this.isLandI(i) || this.biome[i] !== BIOME.GRASS || this.res[i] !== RES.NONE) continue;
       if (main >= 0 && this.land[i] !== main) continue;
-      const dc = Math.hypot(x - S / 2, y - S * 0.52);
+      const dc = hypot(x - S / 2, y - S * 0.52);
       let water = 99;
       for (let r = 1; r < 10 && water === 99; r++) {
         for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (!this.isLand(x + dx, y + dy)) { water = r; }
@@ -216,7 +216,7 @@ export class World {
       const x = sx + Math.floor(random() * 11) - 5, y = sy + Math.floor(random() * 11) - 5;
       if (!this.isLand(x, y)) continue;
       const i = this.idx(x, y);
-      if (this.res[i] === RES.NONE && Math.hypot(x - sx, y - sy) > 2) { this.res[i] = RES.BUSH; this.resAmt[i] = RES_MAX[RES.BUSH]; added++; }
+      if (this.res[i] === RES.NONE && hypot(x - sx, y - sy) > 2) { this.res[i] = RES.BUSH; this.resAmt[i] = RES_MAX[RES.BUSH]; added++; }
     }
     return { x: sx, y: sy };
   }

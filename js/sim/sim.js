@@ -10,7 +10,7 @@ import { Universe } from './space.js';
 import { Factions } from './factions.js';
 import { Contacts, cradleWorld } from './cradle.js';
 import { Language, makeCivName } from './names.js';
-import { gauss, clamp, random, getRandomState, setRandomState } from './rng.js';
+import { gauss, clamp, random, getRandomState, setRandomState, hypot } from './rng.js';
 
 const R = random;
 const CELL = 8;
@@ -749,12 +749,12 @@ export class Simulation {
       let fleeX = 0, fleeY = 0, scared = false;
       this.forNearby(an.x, an.y, 2.2, (o) => { fleeX += an.x - o.x; fleeY += an.y - o.y; scared = true; });
       if (scared && an.t < 50) {
-        const d = Math.hypot(fleeX, fleeY) || 1;
+        const d = hypot(fleeX, fleeY) || 1;
         an.tx = an.x + fleeX / d * 3; an.ty = an.y + fleeY / d * 3; an.t = 60; an.fast = true;
       } else if (an.t <= 0) {
         an.tx = an.x + (R() - 0.5) * 8; an.ty = an.y + (R() - 0.5) * 8; an.t = 30 + R() * 60; an.fast = false;
       }
-      const dx = an.tx - an.x, dy = an.ty - an.y, d = Math.hypot(dx, dy);
+      const dx = an.tx - an.x, dy = an.ty - an.y, d = hypot(dx, dy);
       if (d > 0.1) {
         let rem = Math.min(d, (an.fast ? 1.05 : 0.35) * dt);
         while (rem > 0) {
@@ -792,7 +792,7 @@ export class Simulation {
     let spot = -1;
     for (let k = 0; k < 200; k++) {
       const i = Math.floor(R() * w.size * w.size);
-      if (w.land[i] === lm && w.coast[i] && Math.hypot((i % w.size) - s.x, Math.floor(i / w.size) - s.y) > 8) { spot = i; break; }
+      if (w.land[i] === lm && w.coast[i] && hypot((i % w.size) - s.x, Math.floor(i / w.size) - s.y) > 8) { spot = i; break; }
     }
     if (spot < 0) return;
     const unF = this.agents.filter((a) => a.isAdult && !a.partnerId && a.sex === 'F').length;
@@ -848,7 +848,7 @@ export class Simulation {
       if (o === s) continue;
       const mo = (this.members.get(o.id) || []).length;
       if (!mo) continue;
-      if (!charity && Math.hypot(o.x - s.x, o.y - s.y) > 60) continue;
+      if (!charity && hypot(o.x - s.x, o.y - s.y) > 60) continue;
       for (const k of charity ? ['food'] : ['food', 'wood', 'stone', 'ore', 'goods']) {
         const pc1 = s.stock[k] / ms, pc2 = o.stock[k] / mo;
         if (pc1 > pc2 * 1.5 && pc1 > 1) { const t = (s.stock[k] - pc2 * ms) * 0.08; s.stock[k] -= t; o.stock[k] += t; }
@@ -1041,7 +1041,7 @@ export class Simulation {
     const cands = [];
     for (let y = Math.max(0, s.y - r1); y <= Math.min(S - 1, s.y + r1); y++) {
       for (let x = Math.max(0, s.x - r1); x <= Math.min(S - 1, s.x + r1); x++) {
-        const d = Math.hypot(x - s.x, y - s.y);
+        const d = hypot(x - s.x, y - s.y);
         if (d < r0 || d > r1) continue;
         const i = y * S + x;
         if (!w.isLandI(i) || w.land[i] !== s.landmass || w.building[i] || !w.explored[i]) continue;
@@ -1135,8 +1135,8 @@ export class Simulation {
       if (lm.size < 35) continue;
       if (lm.id !== s.landmass && (this.sailLevel < 1 || needSail === false)) continue;
       const x = i % S, y = Math.floor(i / S);
-      if (this.settlements.some((o) => Math.hypot(o.x - x, o.y - y) < 15)) continue;
-      const d = Math.hypot(x - s.x, y - s.y);
+      if (this.settlements.some((o) => hypot(o.x - x, o.y - y) < 15)) continue;
+      const d = hypot(x - s.x, y - s.y);
       let food = 0;
       for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
         if (w.inBounds(x + dx, y + dy)) { const j = (y + dy) * S + x + dx; if (w.res[j] === RES.BUSH) food += 1; if (w.res[j] === RES.TREE || w.res[j] === RES.PINE) food += 0.3; }
