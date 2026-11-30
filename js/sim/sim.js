@@ -69,8 +69,8 @@ export class Simulation {
     const worldNo = opts.worldNo || 1;
     const cw = opts.planet !== undefined && opts.planet !== null ? cradleWorld(opts.planet) : null;
     if (cw) seed = cw.seed;
-    // a later people on the same planet shares its land but grows a new tongue
-    this.baseState(seed, seed + (worldNo - 1) * 7919);
+    // the land belongs to the planet; every new people grows its own tongue
+    this.baseState(seed, opts.langSeed ?? (seed + 1 + Math.floor(Math.random() * 1e6)));
     if (opts.wanderers !== undefined) this.wanderers = opts.wanderers;
     this.worldNo = worldNo;
     this.planet = cw ? cw.index : 0;
