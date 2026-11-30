@@ -1,5 +1,7 @@
 # Genesis Isles
 
+**Watch it live:** https://13eightyfour.github.io/genesis-isles/
+
 A cel-shaded, isometric Three.js simulation. Two beings wake on an island
 with nothing — no words, no tools, no fire, only each other. Everything after
 that is up to them, and you can only watch.
