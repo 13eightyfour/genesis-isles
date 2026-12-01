@@ -10,6 +10,7 @@ import { Universe } from './space.js';
 import { Factions } from './factions.js';
 import { Contacts, cradleWorld } from './cradle.js';
 import { Society } from './society.js';
+import { speciesFor } from './species.js';
 import { Language, makeCivName } from './names.js';
 import { gauss, clamp, random, getRandomState, setRandomState, hypot } from './rng.js';
 
@@ -75,6 +76,7 @@ export class Simulation {
     if (opts.wanderers !== undefined) this.wanderers = opts.wanderers;
     this.worldNo = worldNo;
     this.planet = cw ? cw.index : 0;
+    this.species = speciesFor(this.planet, worldNo);
     // seed this world's dice; everything from here on is repeatable
     setRandomState(opts.rngSeed ?? (Math.floor(Math.random() * 4294967296) | 0));
     setNextAgentId(1);
@@ -121,6 +123,9 @@ export class Simulation {
   get season() { return Math.floor((this.time % YEAR) / DAY); }
   get tod() { return (this.time % DAY) / DAY; }
   get isNight() { const t = this.tod; return t < 0.22 || t > 0.83; }
+  // the hour as this species lives it: night-dwellers keep the opposite clock
+  get ltod() { const t = this.tod; return this.species?.nocturnal ? (t + 0.5) % 1 : t; }
+  get restTime() { const t = this.ltod; return t < 0.22 || t > 0.83; }
   get population() { return this.agents.length; }
   get eraName() { return this.ages[this.ages.length - 1]?.name || 'The Awakening'; }
   lv(d) { return this.knowledge.levels[d] || 0; }
@@ -167,7 +172,7 @@ export class Simulation {
   // ------------------------------------------------------------- knowledge
   addInsight(a, domain, amt) {
     if (amt <= 0 || this.extinct) return;
-    amt *= this.researchMult;
+    amt *= this.researchMult * (this.species.learn[domain] ?? 1);
     if (a) {
       const f = a.factionId && this.factions.get(a.factionId);
       if (f && f.creed.taboo === domain) return;
@@ -261,6 +266,8 @@ export class Simulation {
   addAgent(a) {
     this.agents.push(a);
     this.agentById.set(a.id, a);
+    // some kinds of being simply live longer than others (applied once per life)
+    if (!a.spl && !a.visitor) { a.lifespan *= this.species.life; a.spl = 1; }
     a._title = a.leads ? 'Speaker' : roleTitle(a.role, this.era, a.age);
     return a;
   }
@@ -516,10 +523,13 @@ export class Simulation {
   birth(mother) {
     const fg = mother.pregFatherGenes || mother.genes;
     const mutation = 0.03 + (this.agents.length < 30 ? 0.015 : 0);
-    const twins = R() < 0.03 ? 2 : 1;
+    const sp = this.species;
+    const twins = R() < sp.litter ? (R() < sp.litter * 0.5 ? 3 : 2) : 1;
     for (let t = 0; t < twins; t++) {
       if (this.agents.length >= MAX_AGENTS) break;
       const genes = inheritGenes(mother.genes, fg, mutation);
+      // each species' bodies drift their own way, generation by generation
+      for (const k in sp.genes) genes[k] = clamp(genes[k] + sp.genes[k] * 0.12, 0.02, 0.98);
       const inbred = clamp((mother.pregRelated || 0) + ((mother.inbred || 0) + (mother.pregFatherInbred || 0)) / 4, 0, 0.6);
       if (inbred > 0) { genes.constitution = clamp(genes.constitution - inbred * 0.35, 0.02, 0.98); genes.fertility = clamp(genes.fertility - inbred * 0.2, 0.02, 0.98); }
       const fl = mother.pregFatherLook || mother.look;
@@ -531,7 +541,7 @@ export class Simulation {
       const fi = mother.pregFatherIdeals || mother.ideals;
       const s = this.settlementOf(mother);
       const ideals = {};
-      for (const k of IDEALS) ideals[k] = clamp((mother.ideals[k] + fi[k]) / 2 * 0.5 + this.avgIdeals[k] * 0.15 + gauss() * 0.32, -1, 1);
+      for (const k of IDEALS) ideals[k] = clamp((mother.ideals[k] + fi[k]) / 2 * 0.5 + this.avgIdeals[k] * 0.15 + (sp.ideals[k] || 0) * 0.4 + gauss() * 0.32, -1, 1);
       const child = new Agent({
         name: this.lang.personName(this.era), lineage: R() < 0.5 ? mother.lineage : (mother.pregFatherLineage || mother.lineage),
         sex: R() < 0.5 ? 'F' : 'M', age: 0, born: this.time, genes, look, ideals, inbred,
@@ -616,7 +626,7 @@ export class Simulation {
     }
   }
   // crew from another world of the Cradle, here for a short while
-  makeVisitor(name, home, civName, color, fromPlanet) {
+  makeVisitor(name, home, civName, color, fromPlanet, species) {
     const w = this.world;
     let x = home.x + 0.5, y = home.y + 0.5;
     for (let k = 0; k < 20; k++) {
@@ -627,12 +637,12 @@ export class Simulation {
       name, lineage: civName, sex: R() < 0.5 ? 'F' : 'M', age: 25 + R() * 15, genes: randomGenes(0.1), x, y,
       settlementId: home.id, role: 'voyager', generation: 1,
     });
-    a.visitor = { civName, color, from: fromPlanet };
+    a.visitor = { civName, color, from: fromPlanet, species: species || speciesFor(fromPlanet, 1).id };
     a.visitorLeaveAt = this.time + DAY * 0.5;
     a.lifeGoal = { id: 'stars', text: 'Meet the people of another world', done: true };
     this.addAgent(a);
     a._title = 'Visitor';
-    a.addThought(this, `So this is the world they call home. They are so like us.`);
+    a.addThought(this, a.visitor.species === this.species.id ? 'So this is the world they call home. They are so like us.' : 'So this is the world they call home. How strange their bodies are!');
     return a;
   }
 
@@ -1349,6 +1359,7 @@ export class Simulation {
     sim.extinctAt = o.extinctAt || o.time;
     sim.homeLandmass = o.homeLandmass;
     sim.worldNo = o.worldNo || 1;
+    sim.species = speciesFor(sim.planet, sim.worldNo);
     sim.recomputeEffects();
     for (const s of o.settlements) { sim.settlements.push(s); sim.settlementById.set(s.id, s); }
     for (const b of o.buildings) {

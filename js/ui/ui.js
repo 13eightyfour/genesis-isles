@@ -7,6 +7,7 @@ import { BIOME_NAMES, RES } from '../sim/world.js';
 import { BUILDINGS } from '../sim/buildings.js';
 import { ROLE_COLORS } from '../render/entities.js';
 import { CRADLE_WORLDS, cradleWorld } from '../sim/cradle.js';
+import { SPECIES, speciesFor, speciesTraits } from '../sim/species.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -153,9 +154,9 @@ export class UI {
       const k = C.known[j];
       const nb = net.worlds?.[j];
       let what;
-      if (j === sim.planet) what = `<b>this world</b> · ${w.tempOffset >= 0 ? 'warm' : 'cool'} orbit`;
+      if (j === sim.planet) what = `<b>this world</b> · ${sim.species.name} · ${w.tempOffset >= 0 ? 'warm' : 'cool'} orbit`;
       else if (!k || !k.stage) what = sim.lv('sky') >= 3 && !nb?.civName ? 'silent and still' : stageText[0];
-      else what = k.stage >= 2 ? `${stageText[k.stage]}: <b>${esc(k.theirName || '?')}</b>` : stageText[k.stage];
+      else what = k.stage >= 2 ? `${stageText[k.stage]}: <b>${esc(k.theirName || '?')}</b>${k.stage >= 3 ? ` · ${speciesFor(j, nb?.worldNo || 1).name}` : ''}` : stageText[k.stage];
       const canWatch = app.mode === 'cradle' && j !== app.watching && nb?.civName && nb?.lastTick;
       const mark = j === app.own ? ' <span class="chip">yours</span>' : '';
       rows += `<div class="row"><span>${j === sim.planet ? '⭐' : k?.stage >= 3 ? '🤝' : k?.stage >= 1 ? '✨' : '•'} ${esc(j === sim.planet ? sim.lang.named('homeworld', 2, 2) : C.name(j))}${mark}</span><span>${what}${canWatch ? ` <a data-watch="${j}" title="Watch this world (as a silent observer)">👁 watch</a>` : ''}</span></div>`;
@@ -187,7 +188,7 @@ export class UI {
     const sim = this.sim;
     const d = dateString(sim);
     $('#civName').textContent = sim.civName + (sim.worldNo > 1 ? ` · world ${sim.worldNo}` : '');
-    $('#ageName').textContent = `${sim.eraName} · on ${sim.lang.named('homeworld', 2, 2)}`;
+    $('#ageName').textContent = `${sim.eraName} · ${sim.species.name} of ${sim.lang.named('homeworld', 2, 2)}`;
     $('#dYear').textContent = `Year ${d.year}`;
     $('#dSeason').textContent = d.season;
     $('#dDay').textContent = `Day ${d.day}`;
@@ -291,7 +292,7 @@ export class UI {
       el.innerHTML = `
         <div class="who"><div class="avatar" style="background:${a.isAdult ? hex(ROLE_COLORS[a.role] || 0xaaaaaa) : '#f7d65c'}">${a.sex === 'F' ? '♀' : '♂'}</div>
         <div><h3>${esc(a.name)} <span class="sub">${esc(a.lineage)}</span></h3>
-        <div class="dim">${a.visitor ? `👽 Visitor from ${esc(sim.contacts.name(a.visitor.from))} (${esc(a.visitor.civName)})` : a.leads ? '📣 Speaker' : esc(a._title || a.role)} · age ${Math.floor(a.age)} · gen ${a.generation}${a.founder ? ' · one of the first two' : ''}${a.inbred > 0.05 ? ' · close kin parents' : ''}</div>
+        <div class="dim">${a.visitor ? `👽 Visitor from ${esc(sim.contacts.name(a.visitor.from))} (${esc(a.visitor.civName)}${SPECIES[a.visitor.species] ? ', ' + SPECIES[a.visitor.species].name : ''})` : a.leads ? '📣 Speaker' : esc(a._title || a.role)} · age ${Math.floor(a.age)} · gen ${a.generation}${a.founder ? ' · one of the first two' : ''}${a.inbred > 0.05 ? ' · close kin parents' : ''}</div>
         <div class="dim">of ${s ? `<a data-settlement="${s.id}">${esc(s.name)}</a>` : '—'}</div></div></div>
         <div class="thought">💭 “${esc(a.thoughts[0]?.text || '...')}”</div>
         <div class="doing">${ac ? (ac.icon || '•') + ' ' + esc(ac.label || ac.type) : 'Deciding what to do'}${a.pregnant > 0 ? ' · 🤰 expecting' : ''}${a.sick > 0 ? ' · 🤒 sick' : ''}</div>
@@ -471,7 +472,9 @@ export class UI {
         ${tens.length ? `<h3>Tensions</h3>${tens.map(([k, v]) => { const [a, b] = k.split('-').map((x) => sim.settlementById.get(+x)); return a && b ? `<div class="row"><span>${esc(a.name)} ⚔ ${esc(b.name)}</span>${this.bar(v / 5, '#e05a5a')}</div>` : ''; }).join('')}` : ''}
         <div class="row"><span>Raids so far</span><span>${sim.stats.raids}</span></div><div class="row"><span>Schisms</span><span>${sim.stats.schisms}</span></div>`;
     } else if (this.modal === 'evolution') {
+      const sp = sim.species;
       body.innerHTML = `<h2>🧬 Evolution</h2>
+        <div class="faction"><b>${esc(sim.civName)} are ${esc(sp.name)}</b> — ${esc(sp.blurb)}.<br><span class="dim small">${esc(speciesTraits(sp).join(' · '))}</span></div>
         <p class="dim">Every child inherits a blend of their parents' genes, with small random mutations. Who survives the cold, the hunger and the sickness — and who has children — slowly shapes the species.</p>
         <h4>Population</h4><canvas id="cPop" width="760" height="150"></canvas>
         <h4>Average genes by year <select id="geneSel">${GENES.map((g) => `<option value="${g}">${GENE_LABELS[g]}</option>`).join('')}<option value="all" selected>All</option></select></h4>

@@ -195,7 +195,7 @@ export class Renderer {
     const rc = new THREE.Raycaster();
     rc.setFromCamera(this.ndc(cx, cy), this.camera);
     const e = this.entities;
-    const hits = rc.intersectObjects([e.body, e.head], false);
+    const hits = rc.intersectObjects([e.hit], false);
     if (hits.length) { const a = e.agentAt(hits[0].instanceId); if (a) return { type: 'agent', agent: a }; }
     // generous agent picking: nearest agent to the ray near the ground hit
     const bh = rc.intersectObjects(this.buildings.group.children, true).filter((h) => !h.object.userData.skipPick && h.object.userData.bid);

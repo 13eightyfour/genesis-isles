@@ -184,6 +184,7 @@ const SIZE = {
 };
 export function buildingSize(type) { return SIZE[type] || [1.3, 1.5]; }
 
+const FIXED_SIZE = new Set(['farm', 'dock', 'launchpad', 'spaceport']);
 const NO_FLAG = new Set(['farm', 'pen', 'dock', 'campfire', 'launchpad', 'spaceport']);
 
 export function rocketParts(x, y, z, s = 1) {
@@ -258,8 +259,10 @@ export class Buildings {
     mesh.userData.bid = b.id;
     mesh.userData.pick = 'building';
     const inner = new THREE.Group();
+    // doors, roofs and rooms fit the bodies of whoever builds them
     const [sh, sv] = buildingSize(b.type);
-    inner.scale.set(sh, sv, sh);
+    const k = FIXED_SIZE.has(b.type) ? 1 : (this.sim.species?.size || 1);
+    inner.scale.set(sh * Math.min(1.12, Math.max(0.85, Math.pow(k, 0.4))), sv * Math.min(1.4, Math.max(0.8, k)), sh * Math.min(1.12, Math.max(0.85, Math.pow(k, 0.4))));
     grp.add(inner);
     inner.add(mesh);
     const out = new THREE.Mesh(geo, this.outline);

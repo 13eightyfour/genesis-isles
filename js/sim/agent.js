@@ -132,7 +132,7 @@ export class Agent {
 
   fertile(sim) {
     if (this.sex !== 'F' || this.pregnant > 0 || !this.isAdult) return false;
-    const end = FERTILE_END * (0.85 + this.genes.longevity * 0.3) + sim.techLifespanBonus() * 0.3;
+    const end = FERTILE_END * (0.85 + this.genes.longevity * 0.3) * (1 + (sim.species.life - 1) * 0.6) + sim.techLifespanBonus() * 0.3;
     if (this.age > end) return false;
     if (sim.time - this.lastBirth < BIRTH_COOLDOWN) return false;
     return true;
@@ -231,11 +231,14 @@ export class Agent {
     const sz = 0.8 + this.genes.stature * 0.4;
     const brain = 0.92 + this.genes.intellect * 0.16;
     const childF = this.age < ADULT_AGE ? 0.6 + 0.4 * (this.age / ADULT_AGE) : 1;
+    const sp = sim.species;
+    // sun-drinkers feed partly on daylight while they are up and about
+    const sun = sp.photo && !asleep && !sim.isNight ? 0.45 : 1;
 
-    n.food -= dt / 3000 * sz * brain * childF * (asleep ? 0.55 : 1);
-    n.water -= dt / 2400 * (asleep ? 0.45 : 1) * (this.envTemp > 24 ? 1.3 : 1);
+    n.food -= dt / 3000 * sz * brain * childF * (asleep ? 0.55 : 1) * sp.hunger * sun;
+    n.water -= dt / 2400 * (asleep ? 0.45 : 1) * (this.envTemp > 24 ? 1.3 : 1) * sp.thirst;
     if (asleep) n.energy += dt / (DAY * 0.28);
-    else n.energy -= dt / (DAY * 0.72) * (working ? 1.15 : 1);
+    else n.energy -= dt / (DAY * 0.72) * (working ? 1.15 : 1) * sp.sleep;
     n.social -= dt / (DAY * 1.1) * (0.5 + this.genes.sociability);
     n.purpose -= dt / (DAY * 1.6);
 
@@ -246,7 +249,7 @@ export class Agent {
       this.envTemp = sim.effectiveTemp(this);
     }
     const comfort = 14 - this.genes.coldTol * 16;
-    if (this.envTemp < comfort) n.warmth -= (comfort - this.envTemp) / 10 * dt / (DAY * 0.45);
+    if (this.envTemp < comfort) n.warmth -= (comfort - this.envTemp) / 10 * dt / (DAY * 0.45) * sp.warmth;
     else n.warmth += dt / (DAY * 0.08);
 
     for (const k of NEEDS) n[k] = n[k] < 0 ? 0 : n[k] > 1 ? 1 : n[k];
@@ -282,7 +285,7 @@ export class Agent {
     // ageing, disease and infant risk (hazards per year)
     const yrs = dt / YEAR;
     if (this.age > this.lifespan) {
-      const hz = 0.5 * (1 + (this.age - this.lifespan) / 3);
+      const hz = 0.5 * (1 + (this.age - this.lifespan) / (3 * sp.life));
       if (random() < hz * yrs) return sim.killAgent(this, 'old age');
     }
     if (this.age < 2 && random() < 0.06 * sim.childRisk * (1.4 - this.genes.constitution) * (1 + this.inbred * 5) * yrs) {
@@ -313,6 +316,7 @@ export class Agent {
       id.wander += (g.curiosity - 0.5) * 0.04;
       id.progress += (g.curiosity - 0.5) * 0.03;
       id.community += (g.empathy - g.aggression) * 0.04;
+      for (const k in sp.ideals) id[k] += sp.ideals[k] * 0.03;
       if (n.food < 0.3) id.community += g.empathy > 0.5 ? 0.04 : -0.05;
       if (this.health < 0.5) id.faith += id.faith >= 0 ? 0.04 : -0.02;
       for (const k of IDEALS) id[k] = clamp(id[k], -1, 1);

@@ -139,7 +139,7 @@ export class Contacts {
 
   send(to, kind, payload) {
     const sim = this.sim;
-    sim.outbox.push({ to, from: sim.planet, kind, civName: sim.civName, year: sim.year + 1, payload });
+    sim.outbox.push({ to, from: sim.planet, kind, civName: sim.civName, species: sim.species.id, year: sim.year + 1, payload });
     if (sim.outbox.length > 50) sim.outbox.shift();
   }
 
@@ -219,7 +219,7 @@ export class Contacts {
     const sim = this.sim, p = msg.payload || {};
     const out = [];
     for (const name of (p.crew || []).slice(0, 5)) {
-      const a = sim.makeVisitor(name, home, msg.civName, p.color || '#cfd8ff', msg.from);
+      const a = sim.makeVisitor(name, home, msg.civName, p.color || '#cfd8ff', msg.from, msg.species);
       if (a) out.push(a);
     }
     return out;

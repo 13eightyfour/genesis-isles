@@ -58,7 +58,7 @@ export function decide(a, sim) {
     if (a.doomed === 'killed') { a.doomed = null; return sim.killAgent(a, 'war'); }
     a.doomed = null; a.health = Math.max(0.05, a.health - 0.55);
   }
-  const night = sim.isNight;
+  const night = sim.restTime;
   let plan = null;
 
   if (a.onWater(sim)) {
@@ -76,11 +76,11 @@ export function decide(a, sim) {
   }
   if (!plan && a.isChild) plan = planChild(a, sim);
   if (!plan && a.isAdult) {
-    if (a.partnerId && sim.tod > 0.6 && R() < 0.5) plan = planMate(a, sim);
+    if (a.partnerId && sim.ltod > 0.6 && R() < 0.5) plan = planMate(a, sim);
     if (!plan && !a.partnerId && R() < 0.12) plan = planCourt(a, sim);
     if (!plan && n.social < 0.32 && R() < 0.6) plan = planSocial(a, sim);
     if (!plan && n.food < 0.6 && R() < 0.5) plan = planEat(a, sim, true);
-    if (!plan && !night && sim.tod > 0.24 && sim.tod < 0.78) plan = planWork(a, sim);
+    if (!plan && !night && sim.ltod > 0.24 && sim.ltod < 0.78) plan = planWork(a, sim);
   }
   if (!plan) plan = planLeisure(a, sim);
   set(a, plan);
@@ -522,7 +522,7 @@ function moveToward(a, sim, tx0, ty0, dt, sail) {
   let dist = hypot(dx, dy);
   if (dist < 0.12) { a.moving = false; return 'arrived'; }
   const onWater = w.h[w.tileOf(a.x, a.y)] < 3;
-  let speed = (0.75 + a.genes.vigor * 0.5) * sim.speedMult;
+  let speed = (0.75 + a.genes.vigor * 0.5) * sim.speedMult * sim.species.speed;
   if (w.traffic[w.tileOf(a.x, a.y)] >= ROAD) speed *= 1.25; // well-trodden paths become roads
   if (a.age < ADULT_AGE) speed *= 0.65 + 0.35 * a.age / ADULT_AGE;
   if (a.age > a.lifespan * 0.85) speed *= 0.75;
@@ -677,7 +677,7 @@ function tick(a, sim, ac, dt) {
   const n = a.needs;
   switch (ac.type) {
     case 'sleep':
-      if ((n.energy >= 0.98 && !sim.isNight) || (n.energy >= 1 && ac.elapsed > 600) || (ac.elapsed > 300 && n.water < 0.12) || (n.food < 0.12 && ac.elapsed > 300)) ac.elapsed = ac.time;
+      if ((n.energy >= 0.98 && !sim.restTime) || (n.energy >= 1 && ac.elapsed > 600) || (ac.elapsed > 300 && n.water < 0.12) || (n.food < 0.12 && ac.elapsed > 300)) ac.elapsed = ac.time;
       break;
     case 'warm':
       if (n.warmth > 0.9) ac.elapsed = ac.time;
@@ -891,7 +891,7 @@ function finish(a, sim, ac) {
       const p = sim.agentById.get(ac.targetId);
       if (p && hypot(p.x - a.x, p.y - a.y) < 2.5) {
         const f = a.sex === 'F' ? a : p, m = a.sex === 'F' ? p : a;
-        if (f.fertile(sim) && R() < 0.22 + 0.4 * Math.sqrt(f.genes.fertility * m.genes.fertility)) sim.conceive(f, m);
+        if (f.fertile(sim) && R() < (0.22 + 0.4 * Math.sqrt(f.genes.fertility * m.genes.fertility)) * sim.species.fertility) sim.conceive(f, m);
         n.social = 1; p.needs.social = 1;
       }
       break;

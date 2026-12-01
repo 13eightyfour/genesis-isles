@@ -34,6 +34,23 @@ that is up to them, and you can only watch.
 
 ## How the world works
 
+**Twelve species.** Each world of the Cradle grows a different kind of being:
+round sproutlings, wobbling blobfolk, stilt-legged waders, mushroom folk,
+six-legged insectfolk, tentacled shallows-dwellers, birdfolk, stoneborn,
+tree folk, drifting floaters, serpentfolk and shaggy beastfolk. Species
+differ in more than looks:
+- body size, speed, how they move and their habits at rest;
+- hunger, thirst, sleep and how much the cold hurts;
+- lifespan, fertility and how often they are born in litters;
+- which fields of knowledge come easily to them, their temperament, and
+  which way evolution tends to push their genes;
+- some live by night, and tree folk feed partly on sunlight.
+
+So each world's history unfolds at its own pace and in its own direction.
+Worlds 0–7 take the first eight species in `js/sim/species.js`; when a
+world's people die out, the next people there is a different species.
+Buildings are scaled to fit their builders.
+
 **People.** Each person has:
 - 13 heritable genes: vigour, strength, intellect, fertility, longevity,
   stature, cold tolerance, constitution, sociability, curiosity, charisma,
@@ -208,6 +225,7 @@ js/net/              exchanges news with the other worlds (Firebase REST)
 js/sim/              the simulation (no graphics; also runs in Node)
   sim.js             world state, settlements, discoveries, life events
   agent.js           people: genes, needs, ideals, minds
+  species.js         the twelve kinds of being and how each one differs
   behaviors.js       decisions and actions
   knowledge.js       the nine domains of understanding
   factions.js        leaders, creeds, schisms, raids
@@ -217,5 +235,5 @@ js/sim/              the simulation (no graphics; also runs in Node)
   names.js           per-world generated language
 js/render/           Three.js: toon terrain, water, people, buildings, star map
 js/ui/ui.js          panels, inspector, chronicle, charts
-tools/               headless runner, local server, mock database
+tools/               headless runner, per-species test runner, local server, mock database
 ```
