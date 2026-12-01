@@ -90,6 +90,28 @@ Followers join through sermons and friendships. A faction can take over a
 settlement, break away in a schism to found its own, raid its neighbours, or
 fade when its leader dies.
 
+**Fortune.** Every few days (about once an hour of real time) nature strikes
+or gives somewhere in each world:
+- hardships: storms, floods, wildfires, sickness, earthquakes, blight,
+  predators and cold snaps;
+- gifts: plentiful harvests, stranded sea creatures, migrating herds, fallen
+  sky-metal, wonders in the sky, new plants, calm golden spells and caves of
+  stone.
+
+What can happen depends on where a settlement is and what it has. Small
+peoples are spared the worst odds. Hardship teaches, as always: a wildfire
+can show a people fire for the first time. The events are in `js/sim/fortune.js`.
+
+**Sparks (owner's hand).** The server can apply a one-off event to one world,
+`SPARK_WORLD` + `SPARK` (comma-separated fields, repeat one to go further).
+It shows up as a happening in that world, the people make the breakthroughs
+themselves, and any creed forbidding those fields breaks. Each spark only
+ever applies once:
+
+```
+gcloud run jobs execute cradle-tick --region europe-west1 --update-env-vars=^:^SPARK_WORLD=1:SPARK=fire,water,water
+```
+
 **From island to galaxy.** Settlements spread across the archipelago once
 people can cross water. Eventually they launch satellites, crews and colony
 ships, which you can follow on the star map.
@@ -226,6 +248,7 @@ js/sim/              the simulation (no graphics; also runs in Node)
   sim.js             world state, settlements, discoveries, life events
   agent.js           people: genes, needs, ideals, minds
   species.js         the twelve kinds of being and how each one differs
+  fortune.js         random disasters and gifts
   behaviors.js       decisions and actions
   knowledge.js       the nine domains of understanding
   factions.js        leaders, creeds, schisms, raids

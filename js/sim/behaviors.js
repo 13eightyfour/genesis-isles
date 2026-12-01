@@ -609,6 +609,11 @@ export function runAction(a, sim, dt) {
   }
 
   if (ac.phase === 'move') {
+    // a people who can sail takes a boat when the way lies across water (so no one is stranded on another island)
+    if (ac.sail === undefined && sim.sailLevel > 0) {
+      const w = sim.world, here = w.land[w.tileOf(a.x, a.y)], there = w.land[w.tileOf(ac.tx, ac.ty)];
+      ac.sail = here >= 0 && there >= 0 && here !== there;
+    }
     const r = moveToward(a, sim, ac.tx, ac.ty, dt, !!ac.sail);
     if (r === 'stuck') { abort(a, sim); return; }
     if (r === 'arrived' || (ac.type === 'follow' && hypot(ac.tx - a.x, ac.ty - a.y) < 0.4)) {

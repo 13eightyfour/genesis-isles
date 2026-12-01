@@ -106,6 +106,13 @@ async function main() {
       sims[i] = sim;
     } catch (e) { console.error(`world ${i} could not be loaded:`, e.message); }
   }
+  // a one-off spark for one world, at its owner's request: SPARK_WORLD=1 SPARK=fire,water,water
+  const sw = process.env.SPARK_WORLD, sd = (process.env.SPARK || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (sw !== undefined && /^[0-7]$/.test(sw) && sd.length && sims[sw]) {
+    const s = sims[sw];
+    const done = s.withContext(() => s.spark(`${s.worldNo}:${sd.join(',')}`, sd));
+    console.log(done ? `world ${sw}: spark of ${sd.join(', ')} — now ${JSON.stringify(s.knowledge.levels)}` : `world ${sw}: that spark already happened`);
+  }
   const ids = Object.keys(sims).map(Number);
   console.log(`loaded ${ids.length} world(s): ${ids.join(', ') || 'none'}`);
 

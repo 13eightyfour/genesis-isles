@@ -57,7 +57,7 @@ export class UI {
     </div>
     <div id="right" class="panel side hidden"><button class="close" id="closeInspect">✕</button><div id="inspect"></div></div>
     <div id="chronicle" class="panel">
-      <div class="tabs" id="chronTabs">${['all', 'tech', 'faction', 'society', 'life', 'conflict', 'explore'].map((t) => `<button data-f="${t}">${{ all: 'All', tech: 'Discoveries', faction: 'Factions', society: 'Society', life: 'Life', conflict: 'War', explore: 'Explore & Contact' }[t]}</button>`).join('')}</div>
+      <div class="tabs" id="chronTabs">${['all', 'tech', 'faction', 'society', 'life', 'conflict', 'nature', 'explore'].map((t) => `<button data-f="${t}">${{ all: 'All', tech: 'Discoveries', faction: 'Factions', society: 'Society', life: 'Life', conflict: 'War', nature: 'Nature', explore: 'Explore & Contact' }[t]}</button>`).join('')}</div>
       <div id="chronList"></div>
     </div>
     <div id="toolbar" class="panel">
@@ -369,7 +369,7 @@ export class UI {
     if (n === this.lastChron) return;
     this.lastChron = n;
     const f = this.chronFilter;
-    const items = sim.chronicle.filter((c) => f === 'all' || c.type === f || (f === 'tech' && c.type === 'era') || (f === 'life' && (c.type === 'death' || c.type === 'milestone')) || (f === 'explore' && (c.type === 'space' || c.type === 'contact')) || (f === 'conflict' && c.type === 'war') || (f === 'society' && (c.type === 'moral' || c.type === 'festival'))).slice(-120).reverse();
+    const items = sim.chronicle.filter((c) => f === 'all' || c.type === f || (f === 'tech' && c.type === 'era') || (f === 'life' && (c.type === 'death' || c.type === 'milestone')) || (f === 'explore' && (c.type === 'space' || c.type === 'contact')) || (f === 'conflict' && c.type === 'war') || (f === 'nature' && (c.type === 'disaster' || c.type === 'gift')) || (f === 'society' && (c.type === 'moral' || c.type === 'festival'))).slice(-120).reverse();
     $('#chronList').innerHTML = items.map((c) => {
       const d = Math.floor(c.t / DAY);
       return `<div class="entry ${c.type}"><span class="when">Y${Math.floor(d / 4) + 1} D${d + 1}</span>${esc(c.text)}</div>`;
@@ -381,7 +381,7 @@ export class UI {
     if (this.seenChron > sim.chronicle.length) this.seenChron = sim.chronicle.length;
     for (; this.seenChron < sim.chronicle.length; this.seenChron++) {
       const c = sim.chronicle[this.seenChron];
-      if (['era', 'tech', 'faction', 'conflict', 'space', 'contact', 'war', 'moral', 'festival'].includes(c.type) || (c.type === 'explore' && /settlers|land/.test(c.text))) this.toast(c.text, c.type);
+      if (['era', 'tech', 'faction', 'conflict', 'space', 'contact', 'war', 'moral', 'festival', 'disaster', 'gift'].includes(c.type) || (c.type === 'explore' && /settlers|land/.test(c.text))) this.toast(c.text, c.type);
     }
   }
 

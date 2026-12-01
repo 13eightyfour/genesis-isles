@@ -193,3 +193,7 @@ a.deadl { color: var(--ink2); }
 .pcard.dead { background: #efe9dc; opacity: .85; }
 .pcard.none { cursor: default; opacity: .5; border-style: dashed; }
 .pcard.me { box-shadow: 0 0 0 3px #f2c94c; }
+.toast.disaster { background: #ffe0cc; font-weight: 600; }
+.toast.gift { background: #e3f6d8; font-weight: 600; }
+#chronList .disaster { color: #a8502a; }
+#chronList .gift { color: #3f8a3a; }

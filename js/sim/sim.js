@@ -11,6 +11,7 @@ import { Factions } from './factions.js';
 import { Contacts, cradleWorld } from './cradle.js';
 import { Society } from './society.js';
 import { speciesFor } from './species.js';
+import { updateFortune } from './fortune.js';
 import { Language, makeCivName } from './names.js';
 import { gauss, clamp, random, getRandomState, setRandomState, hypot } from './rng.js';
 
@@ -220,6 +221,50 @@ export class Simulation {
       K.insight[d] -= cost;
       this.discover(d);
     }
+  }
+
+  // A spark: something happens in the world that floods a people with sudden
+  // understanding of the given fields, one breakthrough per entry (repeat a field
+  // to go further), and breaks any creed that forbade them. Applied once per id,
+  // and only ever by the server at the world owner's request.
+  spark(id, domains) {
+    const key = 'spark-' + id;
+    if (this.milestones[key] || this.extinct) return false;
+    this.milestones[key] = true;
+    const K = this.knowledge;
+    const s = this.settlements.find((x) => x.capital) || this.settlements[0];
+    const place = s ? s.name : 'their shore';
+    const set = new Set(domains);
+    const story = [];
+    if (set.has('fire')) story.push(`a storm split a great tree beside ${place} and it burned for days`);
+    if (set.has('water')) story.push('a fallen trunk drifted out to sea with a child clinging to it, and floated safely home');
+    if (set.has('sky')) story.push('a falling star crossed the whole sky');
+    if (!story.length) story.push('something happened that no one could explain');
+    this.log(`⚡ ${story.join(', and ').replace(/^./, (c) => c.toUpperCase())}. ${this.civName} would never look at the world the same way again.`, 'era');
+    // creeds that forbade these fields crack
+    for (const f of this.factions.active()) {
+      if (!f.creed.taboo || !set.has(f.creed.taboo)) continue;
+      const was = DOMAINS[f.creed.taboo].label.toLowerCase();
+      f.creed.taboo = null;
+      f.creed.tenets = f.creed.tenets.filter((t) => !t.startsWith('Forbidden:'));
+      const leader = this.agentById.get(f.leaderId);
+      this.log(`🕊️ The ${f.name} no longer forbid the study of ${was}.${leader ? ` ${leader.name} says what they saw was a sign, not a warning.` : ''}`, 'faction');
+      for (const a of this.agents) if (a.factionId === f.id) { a.ideals.wander = clamp(a.ideals.wander + 0.3, -1, 1); a.addThought(this, 'We were wrong to fear it.'); }
+    }
+    // the ones who saw it most clearly get the credit
+    const minds = this.agents.filter((a) => a.isAdult && !a.visitor).sort((a, b) => (b.genes.curiosity + b.genes.intellect) - (a.genes.curiosity + a.genes.intellect));
+    let n = 0;
+    for (const d of domains) {
+      if (!DOMAINS[d]) continue;
+      const L = K.levels[d];
+      if (L >= DOMAINS[d].levels.length || unmetReq(K.levels, d)) continue;
+      const need = discoveryCost(K.known, L + 1) - K.insight[d] + 0.01;
+      const who = minds.length ? minds[n++ % minds.length] : null;
+      if (need > 0) this.addInsight(who, d, need / (this.researchMult * (this.species.learn[d] ?? 1)));
+      if (K.insight[d] < discoveryCost(K.known, L + 1)) K.insight[d] = discoveryCost(K.known, L + 1);
+      this.checkDiscoveries();
+    }
+    return true;
   }
 
   discover(d) {
@@ -716,6 +761,7 @@ export class Simulation {
     for (const s of this.settlements.slice()) this.updateSettlement(s, dt);
     this.factions.update(dt);
     this.society.update(dt);
+    updateFortune(this);
     if (this.authoritative) this.contacts.update(dt);
 
     this.timers.disc -= dt;
@@ -1307,7 +1353,7 @@ export class Simulation {
       knowledge: roundDeep({ ...this.knowledge, contrib: this.prunedContrib() }), ages: this.ages, factions: roundDeep(this.factions.serialize()),
       chronicle: this.chronicle, stats: this.stats, history: roundDeep(this.history), daily: roundDeep(this.daily),
       buildings: roundDeep(this.buildings), animals: roundDeep(this.animals), graves: roundDeep(this.graves),
-      milestones: this.milestones, firstBuilt: this.firstBuilt, galaxyDone: this.galaxyDone, extinct: this.extinct, extinctAt: this.extinctAt, worldNo: this.worldNo,
+      milestones: this.milestones, firstBuilt: this.firstBuilt, galaxyDone: this.galaxyDone, extinct: this.extinct, extinctAt: this.extinctAt, worldNo: this.worldNo, nextFortune: this.nextFortune || 0,
       space: this.space.serialize(), homeLandmass: this.homeLandmass,
       ids: { b: this.nextBuildingId, an: this.nextAnimalId, s: this.nextSettlementId, a: this.nextAgentId },
     };
@@ -1359,6 +1405,7 @@ export class Simulation {
     sim.extinctAt = o.extinctAt || o.time;
     sim.homeLandmass = o.homeLandmass;
     sim.worldNo = o.worldNo || 1;
+    sim.nextFortune = o.nextFortune || 0;
     sim.species = speciesFor(sim.planet, sim.worldNo);
     sim.recomputeEffects();
     for (const s of o.settlements) { sim.settlements.push(s); sim.settlementById.set(s.id, s); }
