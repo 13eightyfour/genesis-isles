@@ -64,6 +64,7 @@ export class UI {
       <button data-modal="knowledge">📜 Knowledge</button>
       <button data-modal="factions">📣 Factions</button>
       <button data-modal="evolution">🧬 Evolution</button>
+      <button data-modal="people">👪 People</button>
       <button id="universeBtn">🌌 Star Map</button>
       <button id="colorBtn" title="Colour clothing by role or faction">👕 Roles</button>
       <button data-modal="settings">⚙️</button>
@@ -77,7 +78,7 @@ export class UI {
     `);
     $('#closeInspect').onclick = () => this.select(null);
     $('#chronTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { this.chronFilter = b.dataset.f; this.lastChron = -1; this.renderChronicle(); } });
-    $('#toolbar').addEventListener('click', (e) => { const b = e.target.closest('button[data-modal]'); if (b) this.openModal(b.dataset.modal); });
+    $('#toolbar').addEventListener('click', (e) => { const b = e.target.closest('button[data-modal]'); if (b) { if (b.dataset.modal === 'people') this.peopleView = 'list'; this.openModal(b.dataset.modal); } });
     $('#closeModal').onclick = () => this.closeModal();
     $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') this.closeModal(); });
     $('#universeBtn').onclick = () => this.toggleUniverse();
@@ -88,7 +89,14 @@ export class UI {
     };
     document.body.addEventListener('click', (e) => {
       const link = e.target.closest('[data-agent]');
-      if (link) { const a = this.sim.agentById.get(+link.dataset.agent); if (a) { this.select({ type: 'agent', id: a.id }); this.r.focus(a.x, a.y); } }
+      if (link) { const a = this.sim.agentById.get(+link.dataset.agent); if (a) { this.select({ type: 'agent', id: a.id }); this.r.focus(a.x, a.y); if (link.closest('#modal')) this.closeModal(); } }
+      // families and the people list
+      const fam = e.target.closest('[data-fam]');
+      if (fam) { this.famId = +fam.dataset.fam; this.peopleView = 'family'; this.openModal('people'); $('#modal .modal-inner').scrollTop = 0; }
+      const pv = e.target.closest('[data-people]');
+      if (pv) { this.peopleView = pv.dataset.people; this.openModal('people'); }
+      const ps = e.target.closest('[data-psid]');
+      if (ps) { this.peopleSid = +ps.dataset.psid; this.renderModal(); }
       const sl = e.target.closest('[data-settlement]');
       if (sl) { const s = this.sim.settlementById.get(+sl.dataset.settlement); if (s) { this.r.focus(s.x + 0.5, s.y + 0.5); this.selectedSettlement = s.id; } }
       const wl = e.target.closest('[data-watch]');
@@ -285,7 +293,8 @@ export class UI {
       }).join('');
       const skills = Object.entries(a.skills).filter(([, v]) => v > 0.05).sort((x, y) => y[1] - x[1]).slice(0, 4)
         .map(([k, v]) => `<span class="chip">${k} ${Math.round(v * 100)}</span>`).join('') || '<span class="dim">none yet</span>';
-      const kids = a.children.map((c) => this.agentLink(c, '')).filter(Boolean).join(', ') || '—';
+      const kin = this.kin(this.famIndex(), a.id);
+      const fam = (p) => (p && p.name ? `<a data-fam="${p.id}">${p.alive ? '' : '† '}${esc(p.name)}</a>` : '');
       const friends = Object.keys(a.friends).sort((x, y) => a.friends[y] - a.friends[x]).slice(0, 5).map((id) => this.agentLink(+id, '')).filter(Boolean).join(', ') || '—';
       const goal = a.lifeGoal ? `${esc(a.lifeGoal.text)} ${a.lifeGoal.done ? '🌟' : `(${Math.round(a.goalProgress(sim) * 100)}%)`}` : '—';
       const thoughts = a.thoughts.slice(1, 5).map((t) => `<li>${esc(t.text)}</li>`).join('');
@@ -307,8 +316,12 @@ export class UI {
         <h4>Ideals</h4>${ideals}
         <h4>Relationships</h4>
         <div class="row"><span>Partner</span><span>${this.agentLink(a.partnerId)}</span></div>
-        <div class="row"><span>Parents</span><span>${this.agentLink(a.motherId, '')} ${this.agentLink(a.fatherId, '')}</span></div>
-        <div class="row"><span>Children</span><span>${kids}</span></div>
+        <div class="row"><span>Parents</span><span>${fam(kin.mo)} ${kin.fa?.name ? '& ' + fam(kin.fa) : ''}</span></div>
+        <div class="row"><span>Grandparents</span><span>${[...new Map(kin.gp.flat().filter((p) => p && p.name).map((p) => [p.id, p])).values()].map(fam).join(', ') || '—'}</span></div>
+        <div class="row"><span>Siblings</span><span>${kin.siblings.map(fam).join(', ') || '—'}</span></div>
+        <div class="row"><span>Children</span><span>${kin.children.map(fam).join(', ') || '—'}</span></div>
+        ${kin.grandkids.length ? `<div class="row"><span>Grandchildren</span><span>${kin.grandkids.map(fam).join(', ')}</span></div>` : ''}
+        <div class="btns"><button data-fam="${a.id}">🌳 Family tree</button></div>
         <div class="row"><span>Friends</span><span>${friends}</span></div>
         <h4>Genes</h4><div class="genes">${genes}</div>
         ${thoughts ? `<h4>Earlier thoughts</h4><ul class="thoughts">${thoughts}</ul>` : ''}
@@ -433,6 +446,101 @@ export class UI {
     return el;
   }
 
+  // --------------------------------------------------------- families
+  // Everyone the world remembers: the living, and the dead through their graves.
+  famIndex() {
+    const sim = this.sim, people = new Map(), kids = new Map();
+    const addKid = (p, c) => { if (!p) return; let l = kids.get(p); if (!l) kids.set(p, l = new Set()); l.add(c); };
+    for (const g of sim.graves) if (g.id && !people.has(g.id)) people.set(g.id, { id: g.id, name: g.name, lineage: g.lineage, alive: false, mo: g.mo || 0, fa: g.fa || 0, pa: g.pa || 0, sex: g.sex, died: g.t, born: g.born, cause: g.cause, gen: g.gen, role: g.role });
+    for (const a of sim.agents) if (!a.visitor) people.set(a.id, { id: a.id, name: a.name, lineage: a.lineage, alive: true, a, mo: a.motherId || 0, fa: a.fatherId || 0, pa: a.partnerId || 0, sex: a.sex, gen: a.generation, role: a.role });
+    for (const p of people.values()) { addKid(p.mo, p.id); addKid(p.fa, p.id); if (p.a) for (const c of p.a.children) addKid(p.id, c); }
+    return { people, kids };
+  }
+  kin(F, id) {
+    const P = (x) => (x ? F.people.get(x) || { id: x, name: null, alive: false, mo: 0, fa: 0 } : null);
+    const kidsOf = (x) => [...(F.kids.get(x) || [])].map(P).filter((p) => p && p.name);
+    const me = P(id);
+    if (!me) return null;
+    const mo = P(me.mo), fa = P(me.fa);
+    const sib = new Map();
+    for (const par of [me.mo, me.fa]) if (par) for (const c of kidsOf(par)) if (c.id !== id) sib.set(c.id, c);
+    const siblings = [...sib.values()].map((c) => ({ ...c, half: !(c.mo === me.mo && c.fa === me.fa && me.mo && me.fa) }));
+    const children = kidsOf(id);
+    const grandkids = children.flatMap((c) => kidsOf(c.id));
+    const gp = [mo, fa].map((p) => (p ? [P(p.mo), P(p.fa)] : [null, null]));
+    // in small, close families the same person can fill several places: list each once, nearest tie first
+    const closer = new Set([id, me.mo, me.fa, ...sib.keys(), ...children.map((c) => c.id)]);
+    const au = new Map();
+    for (const p of [mo, fa]) if (p) for (const gpar of [p.mo, p.fa]) if (gpar) for (const c of kidsOf(gpar)) if (!closer.has(c.id)) au.set(c.id, c);
+    const cz = new Map();
+    for (const u of [...au.values(), mo, fa].filter(Boolean)) for (const gpar of [u.mo, u.fa]) if (gpar) for (const aunt of kidsOf(gpar)) if (aunt.id !== me.mo && aunt.id !== me.fa) for (const c of kidsOf(aunt.id)) if (!closer.has(c.id) && !au.has(c.id)) cz.set(c.id, c);
+    const sameKin = mo && fa && ((mo.mo && mo.mo === fa.mo) || (mo.fa && mo.fa === fa.fa));
+    return { me, mo, fa, gp, partner: P(me.pa), siblings, children, grandkids, auntsUncles: [...au.values()], cousins: [...cz.values()], sameKin };
+  }
+  // a little card for one person; clicking it centres the tree on them
+  pcard(p, label = '') {
+    const sim = this.sim;
+    if (!p || !p.name) return `<div class="pcard none">${label ? `<em>${label}</em>` : ''}<b>unknown</b></div>`;
+    const yr = (t) => Math.floor(t / DAY / 4) + 1;
+    const sex = p.sex === 'F' ? '♀' : p.sex === 'M' ? '♂' : '';
+    const info = p.alive ? `${sex} ${Math.floor(p.a.age)} · ${esc(p.a._title || p.a.role)}` : `${sex} † year ${yr(p.died)}${p.cause ? ' · ' + esc(p.cause) : ''}`;
+    const col = p.alive && p.a.isAdult ? hex(ROLE_COLORS[p.a.role] || 0xaaaaaa) : p.alive ? '#f7d65c' : '#b9b4a8';
+    return `<div class="pcard${p.alive ? '' : ' dead'}" data-fam="${p.id}" style="border-color:${col}">${label ? `<em>${label}</em>` : ''}<b>${p.alive ? '' : '† '}${esc(p.name)}</b><span>${info}</span></div>`;
+  }
+  familyHTML(id) {
+    const sim = this.sim, F = this.famIndex(), k = this.kin(F, id);
+    if (!k || !k.me.name) return `<p class="dim">No one remembers this person any more.</p>`;
+    const me = k.me, a = me.a;
+    const cards = (list, empty = '—') => list.length ? `<div class="prow">${list.map((p) => this.pcard(p)).join('')}</div>` : `<div class="dim small">${empty}</div>`;
+    const friends = a ? Object.entries(a.friends).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([fid, v]) => { const p = F.people.get(+fid); return p ? `<span class="chip">${p.alive ? `<a data-fam="${p.id}">${esc(p.name)}</a>` : '† ' + esc(p.name)} ${v >= 0.8 ? '💛' : v >= 0.5 ? '🙂' : ''}</span>` : ''; }).join('') : '';
+    const s = a && sim.settlementOf(a);
+    return `<div class="btns"><button data-people="list">← Everyone</button>${a ? ` <button data-agent="${a.id}">📍 Show on map</button>` : ''}</div>
+      <h2>🌳 ${esc(me.name)} <span class="sub">${esc(me.lineage || '')}</span></h2>
+      <div class="dim">${a ? `${esc(me.name)} is ${Math.floor(a.age)}, generation ${a.generation}${s ? `, of ${esc(s.name)}` : ''}${a.founder ? ' — one of the first two' : ''}.` : `Died in year ${Math.floor(me.died / DAY / 4) + 1}${me.cause ? ' (' + esc(me.cause) + ')' : ''}.`}</div>
+      <div class="tree">
+        <h4>Grandparents</h4><div class="prow">${this.pcard(k.gp[0][0], "mother's mother")}${this.pcard(k.gp[0][1], "mother's father")}${this.pcard(k.gp[1][0], "father's mother")}${this.pcard(k.gp[1][1], "father's father")}</div>
+        <h4>Parents ${k.sameKin ? '<span class="sub">— siblings or half-siblings themselves, as often happens in so small a people</span>' : ''}</h4><div class="prow">${this.pcard(k.mo, 'mother')}${this.pcard(k.fa, 'father')}</div>
+        <h4>${esc(me.name)} and partner</h4><div class="prow">${this.pcard(me, 'this person').replace('class="pcard', 'class="pcard me')}${me.pa ? this.pcard(k.partner, 'partner') : ''}</div>
+        <h4>Brothers and sisters <span class="sub">${k.siblings.filter((x) => x.half).length ? '(½ = half-sibling)' : ''}</span></h4>${cards(k.siblings.map((x) => ({ ...x, name: x.half ? x.name + ' ½' : x.name })), 'None')}
+        <h4>Children</h4>${cards(k.children, 'None yet')}
+        <h4>Grandchildren</h4>${cards(k.grandkids, 'None yet')}
+        ${k.auntsUncles.length ? `<h4>Aunts and uncles</h4>${cards(k.auntsUncles)}` : ''}
+        ${k.cousins.length ? `<h4>Cousins</h4>${cards(k.cousins)}` : ''}
+      </div>
+      ${friends ? `<h4>Friends</h4><div>${friends}</div>` : ''}
+      <p class="dim small">Older generations are traced through their graves; when a grave is long forgotten, so is the line beyond it.</p>`;
+  }
+  peopleHTML() {
+    const sim = this.sim, F = this.famIndex();
+    const sid = this.peopleSid || 0, sort = this.peopleSort || 'family';
+    const tabs = [`<button data-psid="0" class="${sid ? '' : 'on'}">All (${sim.agents.filter((a) => !a.visitor).length})</button>`]
+      .concat(sim.settlements.map((s) => `<button data-psid="${s.id}" class="${sid === s.id ? 'on' : ''}">${s.capital ? '⭐ ' : ''}${esc(s.name)} (${(sim.members.get(s.id) || []).filter((a) => !a.visitor).length})</button>`)).join('');
+    let list = sim.agents.filter((a) => !a.visitor && (!sid || a.settlementId === sid));
+    const q = (this.peopleQ || '').trim().toLowerCase();
+    if (q) list = list.filter((a) => a.name.toLowerCase().includes(q) || (a.lineage || '').toLowerCase().includes(q));
+    const by = { family: (x, y) => (x.lineage || '').localeCompare(y.lineage || '') || y.age - x.age, name: (x, y) => x.name.localeCompare(y.name), age: (x, y) => y.age - x.age, role: (x, y) => (x._title || x.role).localeCompare(y._title || y.role) || y.age - x.age };
+    list.sort(by[sort] || by.family);
+    const name = (id) => { const p = id && F.people.get(id); return p ? `<a data-fam="${p.id}"${p.alive ? '' : ' class="deadl"'}>${p.alive ? '' : '† '}${esc(p.name)}</a>` : '<span class="dim">—</span>'; };
+    const rows = list.map((a) => {
+      const f = a.factionId ? sim.factions.get(a.factionId) : null;
+      const kids = [...(F.kids.get(a.id) || [])].map((c) => F.people.get(c)).filter(Boolean);
+      const alive = kids.filter((c) => c.alive).length;
+      return `<tr><td><a data-fam="${a.id}"><b>${esc(a.name)}</b></a> <span class="dim small">${esc(a.lineage || '')}</span></td>
+        <td>${a.sex === 'F' ? '♀' : '♂'} ${Math.floor(a.age)}</td><td>${a.leads ? '📣 ' : ''}${esc(a._title || a.role)}</td>
+        <td>${a.partnerId ? name(a.partnerId) : '<span class="dim">—</span>'}</td><td>${name(a.motherId)} ${a.fatherId ? '& ' + name(a.fatherId) : ''}</td>
+        <td>${kids.length ? `${alive}${kids.length > alive ? ` <span class="dim">(+${kids.length - alive} †)</span>` : ''}` : '<span class="dim">—</span>'}</td>
+        <td>${f ? `<i class="dot" style="background:${f.color}" title="${esc(f.name)}"></i>` : ''}</td><td><a data-agent="${a.id}" title="Show on the map">📍</a></td></tr>`;
+    }).join('');
+    const dead = sim.graves.filter((g) => !sid || g.sid === sid).length;
+    return `<h2>👪 The people of ${esc(sim.civName)}</h2>
+      <p class="dim">Everyone alive today, where they live and who they are to one another. Click a name to see their family.</p>
+      <div class="tabs ptabs">${tabs}</div>
+      <div class="row"><span><input id="peopleQ" placeholder="Find a name or family…" value="${esc(this.peopleQ || '')}"></span>
+        <span class="small">Sort by <select id="peopleSort">${['family', 'name', 'age', 'role'].map((o) => `<option ${o === sort ? 'selected' : ''}>${o}</option>`).join('')}</select></span></div>
+      <table class="ptable"><thead><tr><th>Name · family</th><th>Age</th><th>Does</th><th>Partner</th><th>Parents</th><th>Children</th><th></th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="8" class="dim">No one lives here.</td></tr>'}</tbody></table>
+      <p class="dim small">${dead} ${dead === 1 ? 'grave' : 'graves'} remembered here.</p>`;
+  }
+
   // --------------------------------------------------------- modals
   openModal(kind) {
     this.modal = kind;
@@ -471,6 +579,14 @@ export class UI {
         ${this.societyHTML()}
         ${tens.length ? `<h3>Tensions</h3>${tens.map(([k, v]) => { const [a, b] = k.split('-').map((x) => sim.settlementById.get(+x)); return a && b ? `<div class="row"><span>${esc(a.name)} ⚔ ${esc(b.name)}</span>${this.bar(v / 5, '#e05a5a')}</div>` : ''; }).join('')}` : ''}
         <div class="row"><span>Raids so far</span><span>${sim.stats.raids}</span></div><div class="row"><span>Schisms</span><span>${sim.stats.schisms}</span></div>`;
+    } else if (this.modal === 'people') {
+      if (this.peopleView === 'family' && this.famId) body.innerHTML = this.familyHTML(this.famId);
+      else {
+        body.innerHTML = this.peopleHTML();
+        const q = $('#peopleQ');
+        q.oninput = () => { this.peopleQ = q.value; const at = q.selectionStart; this.renderModal(); const n = $('#peopleQ'); n.focus(); n.setSelectionRange(at, at); };
+        $('#peopleSort').onchange = (e) => { this.peopleSort = e.target.value; this.renderModal(); };
+      }
     } else if (this.modal === 'evolution') {
       const sp = sim.species;
       body.innerHTML = `<h2>🧬 Evolution</h2>

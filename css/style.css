@@ -173,3 +173,23 @@ body.universe #left, body.universe #chronicle, body.universe #right { display: n
 .toast.war { background: #ffd9d2; font-weight: 600; }
 .toast.moral { background: #f5ead2; }
 .toast.festival { background: #ffe6f2; }
+
+/* people list and family trees */
+.ptabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.ptabs button { padding: 2px 10px; font-size: 12px; }
+.ptabs button.on { background: var(--ink2); border-color: var(--ink2); color: #fffaf0; }
+#peopleQ { width: 220px; }
+.ptable { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+.ptable th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink2); border-bottom: 2px solid #e0cfa6; padding: 4px; }
+.ptable td { padding: 3px 4px; border-bottom: 1px solid #efe2c2; vertical-align: top; }
+.ptable tr:hover td { background: var(--paper2); }
+a.deadl { color: var(--ink2); }
+.tree h4 { margin: 10px 0 4px; }
+.prow { display: flex; flex-wrap: wrap; gap: 6px; }
+.pcard { display: flex; flex-direction: column; min-width: 120px; max-width: 170px; padding: 4px 8px; background: #fffaf0; border: 2px solid #d8c49a; border-left-width: 6px; border-radius: 10px; cursor: pointer; font-size: 13px; }
+.pcard:hover { background: var(--paper2); }
+.pcard em { font-size: 10px; font-style: normal; text-transform: uppercase; letter-spacing: .05em; color: var(--ink2); }
+.pcard span { font-size: 11px; color: var(--ink2); }
+.pcard.dead { background: #efe9dc; opacity: .85; }
+.pcard.none { cursor: default; opacity: .5; border-style: dashed; }
+.pcard.me { box-shadow: 0 0 0 3px #f2c94c; }

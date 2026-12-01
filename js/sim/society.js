@@ -512,7 +512,9 @@ export class Society {
       s.platform ||= (() => { const i = w.findNearest(s.x, s.y, 12, (k) => w.land[k] === s.landmass && w.h[k] >= 6 && !w.building[k]); return i >= 0 ? { x: i % w.size, y: Math.floor(i / w.size) } : null; })();
       if (s.platform) { x = s.platform.x + 0.5 + (R() - 0.5) * 0.6; y = s.platform.y + 0.5 + (R() - 0.5) * 0.6; }
     }
-    sim.graves.push({ x, y, name: a.name, lineage: a.lineage, t: sim.time, rite, sid: s ? s.id : 0, honour, where, cause, id: a.id });
+    sim.graves.push({ x, y, name: a.name, lineage: a.lineage, t: sim.time, rite, sid: s ? s.id : 0, honour, where, cause, id: a.id,
+      // family links, so the living can trace who they came from
+      mo: a.motherId || 0, fa: a.fatherId || 0, pa: a.partnerId || 0, sex: a.sex, born: a.born || 0, gen: a.generation || 1, role: a.role });
     this.pruneGraves();
     // the mourners
     const mourners = new Set();
