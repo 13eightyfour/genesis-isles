@@ -124,6 +124,14 @@ export function thinkThought(a, sim) {
   if (rl) add(2, P(rl));
   if (a.lifeGoal) add(1.5, `My dream: ${a.lifeGoal.text.toLowerCase()}.`);
 
+  // a maverick's head is always somewhere further on
+  if (a.maverick) {
+    const K = sim.knowledge.levels, far = [];
+    for (const [d, D] of Object.entries(DOMAINS)) { const L = K[d] + 1 + Math.floor(random() * 3); if (D.levels[L]) far.push(D.levels[L].gloss); }
+    if (far.length) add(6, P([`I dream of ${P(far)}. They will say it is impossible.`, `Imagine it: ${P(far)}. I can almost see how.`, `If only I had the tools, I would start on ${P(far)} tonight.`]));
+    add(3, P(['They laugh now. They will not laugh later.', 'Sleep is a waste of a good idea.', 'Ten failures just means ten things that do not work.', 'Why ask permission from people who cannot see?', 'Everything they call impossible is only unfinished.', 'I need more hands, more time, more everything.']));
+  }
+
   // what their people have figured out
   const last = sim.knowledge.discoveries[sim.knowledge.discoveries.length - 1];
   if (last && sim.time - last.t < 3600 * 6) add(2.5, P([`${last.name}! Who could have imagined ${last.gloss}?`, `Since ${last.by || 'someone'} worked out ${last.gloss}, everything feels different.`]));

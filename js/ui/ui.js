@@ -301,7 +301,7 @@ export class UI {
       el.innerHTML = `
         <div class="who"><div class="avatar" style="background:${a.isAdult ? hex(ROLE_COLORS[a.role] || 0xaaaaaa) : '#f7d65c'}">${a.sex === 'F' ? '♀' : '♂'}</div>
         <div><h3>${esc(a.name)} <span class="sub">${esc(a.lineage)}</span></h3>
-        <div class="dim">${a.visitor ? `👽 Visitor from ${esc(sim.contacts.name(a.visitor.from))} (${esc(a.visitor.civName)}${SPECIES[a.visitor.species] ? ', ' + SPECIES[a.visitor.species].name : ''})` : a.leads ? '📣 Speaker' : esc(a._title || a.role)} · age ${Math.floor(a.age)} · gen ${a.generation}${a.founder ? ' · one of the first two' : ''}${a.inbred > 0.05 ? ' · close kin parents' : ''}</div>
+        <div class="dim">${a.visitor ? `👽 Visitor from ${esc(sim.contacts.name(a.visitor.from))} (${esc(a.visitor.civName)}${SPECIES[a.visitor.species] ? ', ' + SPECIES[a.visitor.species].name : ''})` : a.maverick ? '💡 Visionary' : a.leads ? '📣 Speaker' : esc(a._title || a.role)} · age ${Math.floor(a.age)} · gen ${a.generation}${a.founder ? ' · one of the first two' : ''}${a.inbred > 0.05 ? ' · close kin parents' : ''}</div>
         <div class="dim">of ${s ? `<a data-settlement="${s.id}">${esc(s.name)}</a>` : '—'}</div></div></div>
         <div class="thought">💭 “${esc(a.thoughts[0]?.text || '...')}”</div>
         <div class="doing">${ac ? (ac.icon || '•') + ' ' + esc(ac.label || ac.type) : 'Deciding what to do'}${a.pregnant > 0 ? ' · 🤰 expecting' : ''}${a.sick > 0 ? ' · 🤒 sick' : ''}</div>
@@ -526,7 +526,7 @@ export class UI {
       const kids = [...(F.kids.get(a.id) || [])].map((c) => F.people.get(c)).filter(Boolean);
       const alive = kids.filter((c) => c.alive).length;
       return `<tr><td><a data-fam="${a.id}"><b>${esc(a.name)}</b></a> <span class="dim small">${esc(a.lineage || '')}</span></td>
-        <td>${a.sex === 'F' ? '♀' : '♂'} ${Math.floor(a.age)}</td><td>${a.leads ? '📣 ' : ''}${esc(a._title || a.role)}</td>
+        <td>${a.sex === 'F' ? '♀' : '♂'} ${Math.floor(a.age)}</td><td>${a.maverick ? '💡 ' : a.leads ? '📣 ' : ''}${esc(a._title || a.role)}</td>
         <td>${a.partnerId ? name(a.partnerId) : '<span class="dim">—</span>'}</td><td>${name(a.motherId)} ${a.fatherId ? '& ' + name(a.fatherId) : ''}</td>
         <td>${kids.length ? `${alive}${kids.length > alive ? ` <span class="dim">(+${kids.length - alive} †)</span>` : ''}` : '<span class="dim">—</span>'}</td>
         <td>${f ? `<i class="dot" style="background:${f.color}" title="${esc(f.name)}"></i>` : ''}</td><td><a data-agent="${a.id}" title="Show on the map">📍</a></td></tr>`;

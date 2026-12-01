@@ -570,7 +570,7 @@ export class Entities {
         else if (armStyle === 'tentacle' && detail) this.put(this.seg, _c2, L(_l, 0, hand + 0.01, 0.012, 0, 0, 0, 0.016), p.accent);
         if (side > 0 && detail && (!P.frontLegs || rearing)) {
           // tool in the right hand
-          let item = tool || (a.visitor ? null : child ? null : a.leads ? 'staff' : (ROLE_GEAR[a.role] || [])[1] || (old > 0.5 ? 'cane' : null));
+          let item = tool || (a.visitor ? null : child ? null : a.maverick ? 'wrench' : a.leads ? 'staff' : (ROLE_GEAR[a.role] || [])[1] || (old > 0.5 ? 'cane' : null));
           if (item === 'hammer') item = 'hammer_' + toolTier;
           if (ride) item = null;
           if (item && !asleep && this.items[item]) this.put(this.items[item], _c2, L(_l, 0, hand * 0.95, 0, 0, 0, 0, 1, 1, 1));
@@ -788,7 +788,7 @@ export class Entities {
 
       // hat
       if (!asleep && detail) {
-        const hat = a.visitor ? null : child ? (a.id % 2 ? 'flower' : null) : a.leads ? 'crown' : (ROLE_GEAR[a.role] || [])[0];
+        const hat = a.visitor ? null : child ? (a.id % 2 ? 'flower' : null) : a.maverick && !P.fused && !P.cap ? 'goggles' : a.leads ? 'crown' : (ROLE_GEAR[a.role] || [])[0];
         if (hat && this.hats[hat] && !(hat === 'goggles' && (P.fused || P.cap))) {
           const hy = hat === 'goggles' ? hr * 0.55 : hat === 'flower' && !P.fused && !P.cap ? hr * 0.6 : hatY;
           this.put(this.hats[hat], hatOn, L(_l, 0, hy, hat === 'goggles' ? 0 : -hr * 0.05 * (P.fused ? 0 : 1), hat === 'goggles' ? 0 : -0.12, 0, 0, hatS, hatS, hatS));

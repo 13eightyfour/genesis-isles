@@ -104,7 +104,7 @@ can show a people fire for the first time. The events are in `js/sim/fortune.js`
 
 **Sparks (owner's hand).** The server can apply a one-off event to one world,
 `SPARK_WORLD` + `SPARK` (comma-separated fields, repeat one to go further).
-It shows up as a happening in that world, the people make the breakthroughs
+`SPARK=maverick` instead raises one restless genius who thinks far beyond their people, gathers the curious and breaks away to found their own settlement. A spark of fields shows up as a happening in that world, the people make the breakthroughs
 themselves, and any creed forbidding those fields breaks. Each spark only
 ever applies once:
 

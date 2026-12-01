@@ -180,6 +180,8 @@ export class Simulation {
       const s = this.settlementById.get(a.settlementId);
       const gov = s && s.factionId && this.factions.get(s.factionId);
       if (gov && gov.creed.taboo === domain) amt *= 0.3;
+      if (a.maverick) amt *= 3;
+      else if (f && f.maverick) amt *= 1.3;
       a.knowledge += amt;
       a.exposure[domain] = (a.exposure[domain] || 0) + amt;
       const c = this.knowledge.contrib[domain];
@@ -239,6 +241,8 @@ export class Simulation {
     if (set.has('fire')) story.push(`a storm split a great tree beside ${place} and it burned for days`);
     if (set.has('water')) story.push('a fallen trunk drifted out to sea with a child clinging to it, and floated safely home');
     if (set.has('sky')) story.push('a falling star crossed the whole sky');
+    if (set.has('maverick')) this.makeMaverick();
+    if (!story.length && set.has('maverick')) return true;
     if (!story.length) story.push('something happened that no one could explain');
     this.log(`⚡ ${story.join(', and ').replace(/^./, (c) => c.toUpperCase())}. ${this.civName} would never look at the world the same way again.`, 'era');
     // creeds that forbade these fields crack
@@ -265,6 +269,39 @@ export class Simulation {
       this.checkDiscoveries();
     }
     return true;
+  }
+
+  // A maverick: one mind that runs far ahead of its people. Restless, brilliant,
+  // sure of itself and impatient with tradition, it gathers the curious and
+  // breaks away to build its own future.
+  makeMaverick() {
+    const score = (a) => a.genes.curiosity + a.genes.intellect + a.genes.charisma * 0.5 + a.ideals.progress * 0.3;
+    const m = this.agents.filter((a) => !a.visitor && a.isAdult && a.age < 36 && !a.leads && !a.maverick).sort((a, b) => score(b) - score(a))[0];
+    if (!m) return null;
+    Object.assign(m.genes, { intellect: 0.97, curiosity: 0.97, charisma: 0.88, sociability: 0.32, empathy: 0.45, aggression: 0.5, vigor: Math.max(m.genes.vigor, 0.7) });
+    Object.assign(m.ideals, { progress: 1, faith: -0.9, wander: 0.8, community: -0.2 });
+    m.maverick = true;
+    m.lifeGoal = { id: 'discover', text: 'Build what no one has dared to imagine', done: false };
+    m.chooseInterest();
+    const home = this.settlementOf(m);
+    this.log(`💡 ${m.name} of ${home.name} began to see what no one else could: machines, journeys, whole new kinds of understanding. Most thought ${m.name} had lost their mind.`, 'era');
+    m.addThought(this, 'Why does no one else see it? It is all so obvious.');
+    m.say('💡', 80);
+    // the restless and the curious gather round
+    this.factions.found(m);
+    const f = this.factions.of(m);
+    if (!f) return m;
+    f.maverick = true;
+    m.role = 'scholar'; m._title = 'Visionary';
+    const pull = (a) => a.genes.curiosity + a.ideals.progress * 0.5 + a.ideals.wander * 0.3 + (m.friends[a.id] || 0) * 0.5;
+    const pool = this.agents.filter((a) => a !== m && !a.visitor && !a.leads && a.isAdult && a.settlementId === m.settlementId).sort((a, b) => pull(b) - pull(a));
+    for (const a of pool.slice(0, Math.max(3, Math.round(pool.length * 0.35)))) { this.factions.join(a, f, 0.7); a.ideals.progress = clamp(a.ideals.progress + 0.25, -1, 1); }
+    const partner = this.agentById.get(m.partnerId);
+    if (partner && partner.factionId !== f.id && !partner.leads) this.factions.join(partner, f, 0.6);
+    this.computeMembership();
+    this.schism(home, f);
+    if (m.settlementId === home.id) this.log(`💡 The ${f.name} could find nowhere to go, and stayed in ${home.name} — for now.`, 'faction');
+    return m;
   }
 
   discover(d) {
@@ -313,7 +350,7 @@ export class Simulation {
     this.agentById.set(a.id, a);
     // some kinds of being simply live longer than others (applied once per life)
     if (!a.spl && !a.visitor) { a.lifespan *= this.species.life; a.spl = 1; }
-    a._title = a.leads ? 'Speaker' : roleTitle(a.role, this.era, a.age);
+    a._title = a.maverick ? 'Visionary' : a.leads ? 'Speaker' : roleTitle(a.role, this.era, a.age);
     return a;
   }
 
@@ -781,7 +818,7 @@ export class Simulation {
     if (this.timers.ideals <= 0) {
       this.timers.ideals = 120;
       const avg = { progress: 0, community: 0, faith: 0, wander: 0 };
-      for (const a of this.agents) { for (const k of IDEALS) avg[k] += a.ideals[k]; a._title = a.leads ? 'Speaker' : roleTitle(a.role, this.era, a.age); }
+      for (const a of this.agents) { for (const k of IDEALS) avg[k] += a.ideals[k]; a._title = a.maverick ? 'Visionary' : a.leads ? 'Speaker' : roleTitle(a.role, this.era, a.age); }
       const n = Math.max(1, this.agents.length);
       for (const k of IDEALS) avg[k] /= n;
       this.avgIdeals = avg;
@@ -979,7 +1016,7 @@ export class Simulation {
     for (const a of members) if (!a.isAdult) a._title = roleTitle(a.role, this.era, a.age);
     // leaders speak; everyone else is organised by need, aptitude and the creed in charge
     const adults = members.filter((a) => a.isAdult && !a.leads && !(a.action && (a.action.type === 'migrate' || a.action.type === 'raid')));
-    for (const a of members) if (a.leads) { a.role = 'speaker'; a._title = 'Speaker'; }
+    for (const a of members) if (a.leads) { a.role = a.maverick ? 'scholar' : 'speaker'; a._title = a.maverick ? 'Visionary' : 'Speaker'; }
     const N = adults.length;
     if (!N) return;
     const pop = members.length;

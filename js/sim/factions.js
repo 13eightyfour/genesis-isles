@@ -190,10 +190,15 @@ export class Factions {
       if (!f || !f.alive) { a.factionId = 0; a.loyalty = 0; a.leads = 0; continue; }
       counts[f.id] = (counts[f.id] || 0) + 1;
       if (a.leads) continue;
-      const d = dist(a.ideals, f.creed.ideals);
+      // a maverick's followers follow the person more than the creed, and being near them is catching
+      const mav = f.maverick;
+      const d = dist(a.ideals, f.creed.ideals) * (mav ? 0.35 : 1);
       a.loyalty -= 0.003 + d * 0.004;
       const leader = sim.agentById.get(f.leaderId);
-      if (leader && hypot(leader.x - a.x, leader.y - a.y) < 8) a.loyalty += 0.006;
+      if (leader && hypot(leader.x - a.x, leader.y - a.y) < (mav ? 14 : 8)) {
+        a.loyalty += 0.006;
+        if (mav) for (const k of AXES) a.ideals[k] += (f.creed.ideals[k] - a.ideals[k]) * 0.01;
+      }
       a.loyalty = clamp(a.loyalty, 0, 1);
       if (a.loyalty < 0.05) { a.factionId = 0; a.addThought(sim, `I no longer believe what the ${f.name} believe.`); }
     }
