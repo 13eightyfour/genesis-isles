@@ -20,12 +20,15 @@ concurrency:
 
 permissions:
   contents: read
+  actions: write # to start the next run
 
 jobs:
   tick:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      - run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
@@ -53,3 +56,15 @@ jobs:
         with:
           path: .cradle-cache
           key: cradle-${{ github.run_id }}
+
+      # GitHub's schedule can be late or skip runs entirely, so each run also
+      # starts the next one, about 10 minutes after it began. To stop the
+      # Cradle, disable this workflow in the Actions tab.
+      - name: Start the next run
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          wait=$(( 570 - ($(date +%s) - ${T0:-0}) ))
+          if [ "$wait" -gt 0 ] && [ "$wait" -le 570 ]; then sleep "$wait"; fi
+          for i in 1 2 3; do gh workflow run cradle.yml --repo "${{ github.repository }}" --ref main && break; sleep 20; done
