@@ -17,7 +17,8 @@ import { CRADLE_DB_URL } from '../js/config.js';
 
 const DB = (process.env.CRADLE_DB_URL || CRADLE_DB_URL).replace(/\/+$/, '');
 const MAX_RUN = DAY * +(process.env.MAX_RUN_DAYS || 3); // most sim time one run will advance a world (catches up over several runs after an outage)
-const SLICE = 600;                // worlds advance together in slices this long, exchanging news between slices
+const BUDGET = 1000 * +(process.env.MAX_RUN_SECONDS || 0); // stop advancing after this much real time and save what was done (0 = no limit)
+const SLICE = 600;               // worlds advance together in slices this long, exchanging news between slices
 const CACHE = path.resolve('.cradle-cache');
 const t0 = Date.now();
 
@@ -151,6 +152,7 @@ async function main() {
       }
     }
     if (!moved) break;
+    if (BUDGET && Date.now() - t0 > BUDGET) { console.log('out of time for this run; saving progress so far'); break; }
   }
 
   // a people that died out is followed by a new one on the same world

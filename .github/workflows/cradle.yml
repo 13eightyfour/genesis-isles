@@ -45,6 +45,7 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           RELEASE_WORLD: ${{ inputs.release_world }}
           MAX_RUN_DAYS: '12'
+          MAX_RUN_SECONDS: '960' # save before the job's 25-minute limit, however busy the worlds are
 
       - name: Cache worlds for the next run
         if: always()
