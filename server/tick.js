@@ -54,9 +54,18 @@ let TOKEN = null;
 async function db(method, p, body, query = '') {
   const q = [query, TOKEN ? `access_token=${TOKEN}` : ''].filter(Boolean).join('&');
   const url = `${DB}/cradle/${p}.json${q ? `?${q}` : ''}`;
-  const r = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
-  if (!r.ok) throw new Error(`${method} ${p}: ${r.status} ${await r.text()}`);
-  return r.json();
+  // every call here is safe to repeat; retry when a connection drops (pooled
+  // connections go stale while the worlds are being advanced)
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const r = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+      if (r.ok) return r.json();
+      if (r.status < 500 || attempt >= 4) throw new Error(`${method} ${p}: ${r.status} ${await r.text()}`);
+    } catch (e) {
+      if (attempt >= 4 || /^(GET|PUT|PATCH|DELETE) /.test(e.message)) throw e;
+    }
+    await new Promise((res) => setTimeout(res, 1500 * attempt));
+  }
 }
 
 const encode = (obj) => zlib.gzipSync(JSON.stringify(obj), { level: 9 }).toString('base64');
