@@ -365,8 +365,9 @@ function planExplore(a, sim, desperate = false) {
   const w = sim.world, S = w.size;
   const canSail = sim.sailLevel > 0 && a.isAdult && (a.role === 'explorer' || desperate === 'sail');
   let best = -1, bestS = -1e9;
-  const R0 = canSail ? 50 : 30;
-  for (let k = 0; k < 70; k++) {
+  // better boats reach further, and seafarers are drawn past the horizon
+  const R0 = canSail ? 50 + sim.sailLevel * 25 : 30;
+  for (let k = 0; k < 90; k++) {
     const ang = R() * Math.PI * 2, d = 4 + R() * R0;
     const x = Math.floor(a.x + Math.cos(ang) * d), y = Math.floor(a.y + Math.sin(ang) * d);
     if (!w.inBounds(x, y)) continue;
@@ -375,7 +376,7 @@ function planExplore(a, sim, desperate = false) {
     const land = w.isLandI(i);
     if (!land && !canSail) continue;
     if (land && !canSail && !sameLand(sim, a, i)) continue;
-    const sc = -d * 0.05 + (land ? 1 : 0) + R();
+    const sc = -d * (canSail ? 0.05 / (1 + sim.sailLevel) : 0.05) + (land ? 1 : 0) + R();
     if (sc > bestS) { bestS = sc; best = i; }
   }
   if (best < 0) {

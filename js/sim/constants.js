@@ -25,9 +25,10 @@ export const CATCHUP_MAX_DAYS = 72;
 export const RESTART_AFTER = DAY * 0.25;
 
 // ----- World ----------------------------------------------------------------
-export const MAP_SIZE = 96;
+export const MAP_SIZE = 96;                 // the home archipelago every world starts with
+export const WORLD_SIZE = 192;              // the whole world: the home islands sit at its centre, wider lands lie beyond the sea
 export const WATER_LEVEL = 3;              // tile heights below this are sea
-export const MAX_AGENTS = 600;             // living agents simulated on the home world
+export const MAX_AGENTS = 2000;            // living agents simulated on the home world
 
 // ----- Life -----------------------------------------------------------------
 export const TODDLER_AGE = 3;              // years

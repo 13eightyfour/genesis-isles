@@ -90,6 +90,12 @@ Followers join through sermons and friendships. A faction can take over a
 settlement, break away in a schism to found its own, raid its neighbours, or
 fade when its leader dies.
 
+**A wide world.** Every people starts on the same 96×96 home archipelago, at
+the centre of a 192×192 ocean. Beyond a wide strait lie bigger lands: a few
+continents and many isles, colder toward one pole and hotter toward the other,
+harsher but richer in stone and metal than home. Better boats sail further,
+and settlers are drawn to big, rich lands. Up to 2000 people per world.
+
 **Fortune.** Every few days (about once an hour of real time) nature strikes
 or gives somewhere in each world:
 - hardships: storms, floods, wildfires, sickness, earthquakes, blight,

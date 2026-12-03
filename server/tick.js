@@ -16,7 +16,7 @@ import { FIXED_DT, RESTART_AFTER, DAY } from '../js/sim/constants.js';
 import { CRADLE_DB_URL } from '../js/config.js';
 
 const DB = (process.env.CRADLE_DB_URL || CRADLE_DB_URL).replace(/\/+$/, '');
-const MAX_RUN = DAY * 3;          // most sim time one run will advance a world (catches up over several runs after an outage)
+const MAX_RUN = DAY * +(process.env.MAX_RUN_DAYS || 3); // most sim time one run will advance a world (catches up over several runs after an outage)
 const SLICE = 600;                // worlds advance together in slices this long, exchanging news between slices
 const CACHE = path.resolve('.cradle-cache');
 const t0 = Date.now();

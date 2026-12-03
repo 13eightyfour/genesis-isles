@@ -741,7 +741,7 @@ export class Simulation {
     if (lm === this.homeLandmass) return;
     const L = this.world.landmasses[lm];
     if (L.size < 4) return;
-    this.log(`🧭 A new land was sighted. It will be called ${L.name}.`, 'explore');
+    this.log(L.size >= 400 ? `🧭 A vast land was sighted across the sea, bigger than anything they knew. It will be called ${L.name}.` : `🧭 A new land was sighted. It will be called ${L.name}.`, 'explore');
     this.events.push({ type: 'discover', lm });
   }
   onGoalAchieved(a) {
@@ -1265,7 +1265,7 @@ export class Simulation {
   findSettlementSite(s, needSail) {
     const w = this.world, S = w.size;
     let best = -1, bestS = -1e9;
-    for (let k = 0; k < 400; k++) {
+    for (let k = 0; k < 1200; k++) {
       const i = Math.floor(R() * S * S);
       if (!w.isLandI(i) || !w.explored[i] || w.building[i] || w.res[i] !== RES.NONE) continue;
       const b = w.biome[i];
@@ -1276,11 +1276,13 @@ export class Simulation {
       const x = i % S, y = Math.floor(i / S);
       if (this.settlements.some((o) => hypot(o.x - x, o.y - y) < 15)) continue;
       const d = hypot(x - s.x, y - s.y);
-      let food = 0;
+      let food = 0, riches = 0;
       for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
-        if (w.inBounds(x + dx, y + dy)) { const j = (y + dy) * S + x + dx; if (w.res[j] === RES.BUSH) food += 1; if (w.res[j] === RES.TREE || w.res[j] === RES.PINE) food += 0.3; }
+        if (w.inBounds(x + dx, y + dy)) { const j = (y + dy) * S + x + dx; if (w.res[j] === RES.BUSH) food += 1; if (w.res[j] === RES.TREE || w.res[j] === RES.PINE) food += 0.3; if (w.res[j] === RES.ORE) riches += 1; if (w.res[j] === RES.ROCK) riches += 0.4; }
       }
-      const sc = food - d * 0.08 + (b === BIOME.GRASS ? 2 : 0) + R() * 2;
+      // good seafarers think nothing of a long crossing to a big, rich land
+      const far = lm.id !== s.landmass ? 1 + this.sailLevel * 0.7 : 1;
+      const sc = food + riches * 0.5 + Math.log(lm.size) * 0.8 - d * 0.08 / far + (b === BIOME.GRASS ? 2 : 0) + R() * 2;
       if (sc > bestS) { bestS = sc; best = i; }
     }
     return best;
@@ -1301,8 +1303,8 @@ export class Simulation {
 
   considerMigration(s, members) {
     const pop = members.length;
-    if (pop < 28 || this.settlements.length >= 12) return;
-    const pressure = (this.fx.unlock.has('home') && this.housing(s) < pop + 2) || s.stock.food / pop < 2 || pop > 70;
+    if (pop < 28 || this.settlements.length >= 30) return;
+    const pressure = (this.fx.unlock.has('home') && this.housing(s) < pop + 2) || s.stock.food / pop < 2 || pop > 70 + this.lv('shelter') * 55;
     if (!pressure && R() > 0.25) return;
     const gov = this.factions.get(s.factionId);
     const best = this.findSettlementSite(s, gov && gov.creed.taboo === 'water' ? false : undefined);
@@ -1330,7 +1332,7 @@ export class Simulation {
 
   // A faction breaks away and founds its own settlement.
   schism(s, f) {
-    if (this.settlements.length >= 14) return;
+    if (this.settlements.length >= 34) return;
     const best = this.findSettlementSite(s, f.creed.taboo === 'water' ? false : undefined);
     if (best < 0) return;
     const S = this.world.size;
@@ -1417,6 +1419,16 @@ export class Simulation {
     return sim;
   }
 
+  // When the world grew around its home islands, everything on the map moves to match.
+  static shiftSave(o, d) {
+    const mv = (p) => { if (p && typeof p.x === 'number') { p.x += d; p.y += d; } };
+    for (const a of o.agents) mv(a);
+    for (const an of o.animals) { mv(an); if (typeof an.tx === 'number') { an.tx += d; an.ty += d; } }
+    for (const b of o.buildings) mv(b);
+    for (const g of o.graves || []) mv(g);
+    for (const st of o.settlements) { mv(st); for (const k of ['cemetery', 'cemeteryLow', 'pyre', 'platform']) mv(st[k]); }
+  }
+
   static fill(sim, o) {
     sim.planet = o.planet ?? 0;
     sim.outbox = o.outbox || [];
@@ -1424,6 +1436,7 @@ export class Simulation {
     sim.civName = o.civName;
     sim.wanderers = o.wanderers;
     sim.world = World.deserialize(o.world, sim.lang);
+    if (sim.world.grewFrom) Simulation.shiftSave(o, (sim.world.size - sim.world.grewFrom) >> 1);
     sim.space = Universe.deserialize(o.seed, sim.lang, o.space);
     sim.knowledge = o.knowledge;
     sim.ages = o.ages;

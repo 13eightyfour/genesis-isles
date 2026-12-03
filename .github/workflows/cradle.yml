@@ -1,9 +1,12 @@
-# Manual tools for the Cradle. The world itself is advanced every 10 minutes by
-# a Cloud Run job (Google Cloud Scheduler); this workflow is for running it by
-# hand or freeing a world.
+# Advances the Cradle every 10 minutes from GitHub Actions. (The Cloud Run job
+# `cradle-tick` can do the same; its scheduler is paused while Cloud Run jobs
+# fail in this project. Only one of the two should run at a time.)
+# Also usable by hand, e.g. to free a world.
 name: Cradle
 
 on:
+  schedule:
+    - cron: '*/10 * * * *'
   workflow_dispatch:
     inputs:
       release_world:
@@ -21,7 +24,7 @@ permissions:
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -41,6 +44,7 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           RELEASE_WORLD: ${{ inputs.release_world }}
+          MAX_RUN_DAYS: '12'
 
       - name: Cache worlds for the next run
         if: always()
